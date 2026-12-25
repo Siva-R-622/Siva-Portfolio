@@ -1,329 +1,134 @@
-import { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FaPlus, FaEdit, FaTrash, FaTimes, FaSave, FaCalendarAlt, FaMapMarkerAlt, FaLink, FaImage, FaUpload } from 'react-icons/fa';
-import { eventsAPI, storageAPI } from '../utils/api';
+import { useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { FaCalendarAlt, FaPen, FaPlus, FaTimes, FaTrash } from 'react-icons/fa';
+import { eventsAPI } from '../utils/api';
+import SectionNotice from './SectionNotice';
+import { Button, Card, EmptyState, Field, FileButton, FormModal, ListState, PageHeader, TextField, friendlyError, useAdminUI, useList } from './ui';
+import { deleteUploaded, formatDateTime, uploadFile } from './helpers';
+
+const EMPTY = { title: '', date: '', description: '', location: '', link: '', images: [] };
+
+// datetime-local inputs need local time, not UTC
+const toLocalInput = (value) => {
+    const d = new Date(value);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
 
 export default function ManageEvents() {
-    const [events, setEvents] = useState([]);
-    const [showModal, setShowModal] = useState(false);
+    const { toast, confirm } = useAdminUI();
+    const { state } = useLocation();
+    const list = useList(eventsAPI.getAll);
     const [editing, setEditing] = useState(null);
-    const [form, setForm] = useState({ title: '', date: '', description: '', location: '', link: '', images: [] });
-
-    // Image Upload State
+    const [form, setForm] = useState(EMPTY);
+    const [busy, setBusy] = useState(false);
     const [uploading, setUploading] = useState(false);
-    const [uploadError, setUploadError] = useState('');
-    const fileInputRef = useRef(null);
 
-    const load = () => Object.entries(eventsAPI).length > 0 && eventsAPI.getAll().then((res) => setEvents(res.data)).catch(() => { });
-
-    useEffect(() => { load(); }, []);
-
-    const openNew = () => {
-        setEditing(null);
-        setForm({ title: '', date: '', description: '', location: '', link: '', images: [] });
-        setUploadError('');
-        setShowModal(true);
+    const open = (e) => {
+        const initial = e ? {
+            title: e.title, date: e.date ? toLocalInput(e.date) : '', description: e.description,
+            location: e.location || '', link: e.link || '', images: e.images || [],
+        } : EMPTY;
+        setForm(initial);
+        setEditing({ id: e?.id, initial });
     };
+    useEffect(() => { if (state?.openNew) open(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const openEdit = (e) => {
-        setEditing(e);
-        // Format date for datetime-local input
-        const safeDate = e.date ? new Date(e.date).toISOString().slice(0, 16) : '';
-        setForm({
-            title: e.title,
-            date: safeDate,
-            description: e.description,
-            location: e.location || '',
-            link: e.link || '',
-            images: e.images || []
-        });
-        setUploadError('');
-        setShowModal(true);
-    };
-
-    const handleImageUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        if (form.images.length >= 3) {
-            setUploadError('Maximum 3 images allowed per event.');
-            return;
-        }
-
-        // Validate file type and size (max 2MB)
-        if (!file.type.startsWith('image/')) {
-            setUploadError('Please select a valid image file.');
-            return;
-        }
-        if (file.size > 2 * 1024 * 1024) {
-            setUploadError('Image size must be less than 2MB.');
-            return;
-        }
-
+    const upload = async (file) => {
         setUploading(true);
-        setUploadError('');
-
         try {
-            const ext = file.name.split('.').pop();
-            const fileName = `event-${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-            const path = `events/${fileName}`;
-
-            await storageAPI.uploadFile('uploads', path, file);
-            const { data: publicUrl } = storageAPI.getPublicUrl('uploads', path);
-
-            setForm({ ...form, images: [...form.images, publicUrl] });
-
-        } catch (error) {
-            console.error('Upload Error:', error);
-            setUploadError('Failed to upload image. Please try again.');
-        } finally {
-            setUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
-        }
+            const { url } = await uploadFile('events', file);
+            setForm((f) => ({ ...f, images: [...f.images, url] }));
+        } catch (err) { toast(friendlyError(err), 'error'); } finally { setUploading(false); }
     };
 
-    const removeImage = async (urlToRemove) => {
+    const save = async () => {
+        if (!form.title.trim() || !form.date || !form.description.trim()) return toast('Please fill in the title, date and description.', 'error');
+        setBusy(true);
         try {
-            const url = new URL(urlToRemove);
-            const pathParts = url.pathname.split('/public/uploads/');
-            if (pathParts.length > 1) {
-                await storageAPI.deleteFile('uploads', pathParts[1]);
-            }
-        } catch (err) {
-            console.error('Failed to delete old image, continuing...', err);
-        }
-        setForm({ ...form, images: form.images.filter(img => img !== urlToRemove) });
-    };
-
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        try {
-            // Ensure date is properly formatted for DB (UTC ISO string)
             const payload = { ...form, date: new Date(form.date).toISOString() };
-            if (editing) {
-                await eventsAPI.update(editing.id, payload);
-            } else {
-                await eventsAPI.create(payload);
-            }
-            setShowModal(false);
-            load();
-        } catch (err) {
-            alert(err.message || 'Error saving event');
-        }
+            if (editing.id) await eventsAPI.update(editing.id, payload);
+            else await eventsAPI.create(payload);
+            // Only delete removed photos once the event is safely stored
+            await Promise.all(editing.initial.images.filter((url) => !form.images.includes(url)).map(deleteUploaded));
+            toast('Event saved.');
+            setEditing(null);
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); } finally { setBusy(false); }
     };
 
-    const handleDelete = async (e) => {
-        if (!confirm('Delete this event?')) return;
-
+    const remove = async (e) => {
+        if (!await confirm({ title: 'Delete this event?', message: `"${e.title}" and its photos will be deleted for good.` })) return;
         try {
-            // Cleanup attached images if they exist in our bucket
-            if (e.images && e.images.length > 0) {
-                for (const imgUrl of e.images) {
-                    if (imgUrl.includes('supabase.co')) {
-                        const url = new URL(imgUrl);
-                        const pathParts = url.pathname.split('/public/uploads/');
-                        if (pathParts.length > 1) {
-                            await storageAPI.deleteFile('uploads', pathParts[1]).catch(() => { });
-                        }
-                    }
-                }
-            }
             await eventsAPI.delete(e.id);
-            load();
-        } catch (error) {
-            alert('Failed to delete event');
-        }
+            await Promise.all((e.images || []).map(deleteUploaded));
+            toast('Event deleted.');
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
+    const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
     const now = new Date();
-    const upcomingEvents = events.filter(e => new Date(e.date) >= now).sort((a, b) => new Date(a.date) - new Date(b.date));
-    const pastEvents = events.filter(e => new Date(e.date) < now).sort((a, b) => new Date(b.date) - new Date(a.date));
-
-    // Reusable Event row component for the admin list
-    const EventRow = ({ e }) => (
-        <div key={e.id} className="cyber-card flex items-center justify-between group">
-            <div className="flex items-center gap-4 w-full max-w-[80%]">
-                {e.images && e.images.length > 0 ? (
-                    <img src={e.images[0]} alt={e.title} className="w-16 h-16 rounded-lg object-cover shrink-0 border border-cyber-border" />
-                ) : (
-                    <div className="w-16 h-16 rounded-lg flex items-center justify-center shrink-0 bg-neon-purple/10 text-neon-purple border border-neon-purple/20">
-                        <FaCalendarAlt className="text-2xl" />
-                    </div>
-                )}
-                <div className="min-w-0 flex-1">
-                    <h3 className="text-white font-semibold truncate">{e.title}</h3>
-                    <p className="text-gray-500 text-sm font-mono mt-1">
-                        {new Date(e.date).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                    </p>
-                    {(e.location || e.link) && (
-                        <div className="flex gap-4 mt-2 text-xs text-gray-400 font-mono flex-wrap">
-                            {e.location && <span className="flex items-center gap-1"><FaMapMarkerAlt /> <span className="truncate">{e.location}</span></span>}
-                            {e.link && <span className="flex items-center gap-1 text-neon-blue truncate max-w-[200px]"><FaLink /> {e.link}</span>}
-                        </div>
-                    )}
-                </div>
-            </div>
-            <div className="flex gap-2 shrink-0 ml-4 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity">
-                <button onClick={() => openEdit(e)} className="p-2 rounded-lg bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 transition-all">
-                    <FaEdit />
-                </button>
-                <button onClick={() => handleDelete(e)} className="p-2 rounded-lg bg-neon-red/10 text-neon-red hover:bg-neon-red/20 transition-all">
-                    <FaTrash />
-                </button>
-            </div>
-        </div>
-    );
+    const groups = [
+        ['Upcoming', list.items.filter((e) => new Date(e.date) >= now).reverse()],
+        ['Past', list.items.filter((e) => new Date(e.date) < now)],
+    ];
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold text-white">Events</h1>
-                <button onClick={openNew} className="cyber-btn-solid text-sm flex items-center gap-2">
-                    <FaPlus /> Add Event
-                </button>
-            </div>
+            <PageHeader title="Events" description="Talks, CTFs and meetups. Events move to Past by themselves once their date has gone.">
+                <Button onClick={() => open(null)}><FaPlus /> Add event</Button>
+            </PageHeader>
+            <SectionNotice id="Events" name="Events" />
+            <ListState {...list}>
+                {list.items.length === 0 && <EmptyState title="No events yet" message="Add an event you attended or plan to attend."><Button onClick={() => open(null)}><FaPlus /> Add event</Button></EmptyState>}
+                {list.items.length > 0 && groups.map(([name, items]) => (
+                    <section key={name} className="mb-8">
+                        <h2 className="text-white font-semibold mb-3">{name} <span className="text-gray-400 font-normal">{items.length}</span></h2>
+                        <div className="space-y-3">
+                            {items.map((e) => (
+                                <Card key={e.id} className="flex flex-col sm:flex-row sm:items-center gap-4">
+                                    <div className="w-14 h-14 rounded-lg bg-[#1d2530] flex items-center justify-center overflow-hidden shrink-0">
+                                        {e.images?.[0] ? <img src={e.images[0]} alt="" className="w-full h-full object-cover" /> : <FaCalendarAlt className="text-gray-400" />}
+                                    </div>
+                                    <div className="min-w-0 flex-1">
+                                        <h3 className="text-white font-semibold">{e.title}</h3>
+                                        <p className="text-gray-400 text-sm">{[formatDateTime(e.date), e.location].filter(Boolean).join(' · ')}</p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                        <Button variant="secondary" onClick={() => open(e)}><FaPen /> Edit</Button>
+                                        <Button variant="dangerGhost" aria-label={`Delete ${e.title}`} onClick={() => remove(e)}><FaTrash /></Button>
+                                    </div>
+                                </Card>
+                            ))}
+                            {items.length === 0 && <p className="text-gray-400 text-sm">None.</p>}
+                        </div>
+                    </section>
+                ))}
+            </ListState>
 
-            <div className="space-y-6">
-                {/* Upcoming Events Section */}
-                <div>
-                    <h2 className="text-lg font-bold text-neon-purple mb-3 font-mono border-b border-cyber-border pb-2 flex items-center gap-2">
-                        <FaCalendarAlt /> Upcoming Events ({upcomingEvents.length})
-                    </h2>
-                    <div className="space-y-3">
-                        {upcomingEvents.map(e => <EventRow key={e.id} e={e} />)}
-                        {upcomingEvents.length === 0 && (
-                            <p className="text-gray-500 py-4 font-mono text-sm border border-dashed border-cyber-border rounded-lg text-center bg-cyber-black/50">
-                                No upcoming events scheduled. Add an event you will attend.
-                            </p>
-                        )}
+            {editing && (
+                <FormModal title={editing.id ? 'Edit event' : 'Add event'} form={form} initial={editing.initial} onClose={() => setEditing(null)} onSubmit={save}
+                    footer={<Button type="submit" busy={busy} disabled={uploading}>Save event</Button>}>
+                    <TextField label="Title" value={form.title} onChange={set('title')} placeholder="BSides Chennai" />
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <TextField label="Date and time" type="datetime-local" value={form.date} onChange={set('date')} />
+                        <TextField label="Place" value={form.location} onChange={set('location')} placeholder="Coimbatore, or Online" optional />
                     </div>
-                </div>
-
-                {/* Past Events Section */}
-                <div>
-                    <h2 className="text-lg font-bold text-gray-400 mb-3 font-mono border-b border-cyber-border pb-2 flex items-center gap-2">
-                        <FaCalendarAlt /> Past Events ({pastEvents.length})
-                    </h2>
-                    <div className="space-y-3">
-                        {pastEvents.map(e => <EventRow key={e.id} e={e} />)}
-                        {pastEvents.length === 0 && (
-                            <p className="text-gray-500 py-4 font-mono text-sm border border-dashed border-cyber-border rounded-lg text-center bg-cyber-black/50">
-                                No past events recorded.
-                            </p>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="glass rounded-xl p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto"
-                        >
-                            <div className="flex items-center justify-between mb-6">
-                                <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                                    <FaCalendarAlt className="text-neon-purple" /> {editing ? 'Edit Event' : 'New Event'}
-                                </h2>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-neon-red transition-colors"><FaTimes /></button>
-                            </div>
-
-                            <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                {/* Left Column: Inputs */}
-                                <div className="space-y-4">
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Event Title *</label>
-                                        <input type="text" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
-                                            className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-purple focus:outline-none text-sm transition-colors" placeholder="DefCon 2026" />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Date & Time *</label>
-                                        <input type="datetime-local" required value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })}
-                                            className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-purple focus:outline-none text-sm transition-colors" />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Location</label>
-                                        <input type="text" value={form.location} onChange={(e) => setForm({ ...form, location: e.target.value })}
-                                            className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-purple focus:outline-none text-sm transition-colors" placeholder="Las Vegas, NV or Virtual" />
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Link (Optional)</label>
-                                        <input type="url" value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })}
-                                            className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-purple focus:outline-none text-sm transition-colors" placeholder="https://..." />
-                                    </div>
+                    <TextField label="Description" rows={4} value={form.description} onChange={set('description')} />
+                    <TextField label="Event link" type="url" value={form.link} onChange={set('link')} placeholder="https://..." optional />
+                    <Field label={`Photos (${form.images.length} of 3)`} optional hint="Up to 2 MB each.">
+                        <div className="flex flex-wrap items-center gap-3">
+                            {form.images.map((url) => (
+                                <div key={url} className="relative">
+                                    <img src={url} alt="Event" className="h-20 w-28 object-cover rounded-lg border border-[#364150]" />
+                                    <button type="button" aria-label="Remove photo" onClick={() => set('images')(form.images.filter((i) => i !== url))} className="absolute -top-2 -right-2 p-1.5 rounded-full bg-red-600 text-white"><FaTimes size={10} /></button>
                                 </div>
-
-                                {/* Right Column: Image & Description */}
-                                <div className="space-y-4 flex flex-col h-full">
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Event Images (Max 3, 2MB each)</label>
-
-                                        {/* Image Previews Box */}
-                                        {form.images.length > 0 && (
-                                            <div className="grid grid-cols-3 gap-2 mb-3">
-                                                {form.images.map((imgUrl, idx) => (
-                                                    <div key={idx} className="relative group rounded-lg overflow-hidden border border-cyber-border bg-cyber-gray h-20">
-                                                        <img src={imgUrl} alt="Preview" className="w-full h-full object-cover transition-transform group-hover:scale-105" />
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => removeImage(imgUrl)}
-                                                            className="absolute top-1 right-1 bg-black/70 hover:bg-neon-red text-white p-1 rounded-full opacity-0 group-hover:opacity-100 transition-all font-mono text-[10px]"
-                                                        >
-                                                            <FaTimes />
-                                                        </button>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        )}
-
-                                        <div className="flex items-center gap-4">
-                                            <input
-                                                type="file"
-                                                ref={fileInputRef}
-                                                className="hidden"
-                                                accept="image/*"
-                                                onChange={handleImageUpload}
-                                            />
-                                            {form.images.length < 3 && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => fileInputRef.current?.click()}
-                                                    disabled={uploading}
-                                                    className="px-3 py-1.5 rounded bg-cyber-gray border border-cyber-border text-xs text-gray-300 hover:text-white hover:border-neon-purple transition-all flex items-center gap-2 disabled:opacity-50"
-                                                >
-                                                    {uploading ? <span className="animate-pulse">Uploading...</span> : <><FaUpload /> Upload Image</>}
-                                                </button>
-                                            )}
-                                        </div>
-                                        {uploadError && <p className="text-neon-red text-xs mt-1 font-mono">{uploadError}</p>}
-                                    </div>
-
-                                    <div className="flex-1 flex flex-col mt-2">
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Description *</label>
-                                        <textarea required rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })}
-                                            className="w-full flex-1 bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-purple focus:outline-none text-sm transition-colors resize-none" placeholder="Brief details about the event..."></textarea>
-                                    </div>
-                                </div>
-
-                                {/* Full Width Submit */}
-                                <div className="md:col-span-2 pt-4 border-t border-cyber-border/50">
-                                    <motion.button type="submit" disabled={uploading} whileHover={{ scale: 1.01 }} whileTap={{ scale: 0.98 }} className="w-full cyber-btn-solid flex items-center justify-center gap-2 !bg-neon-purple/20 !border-neon-purple !text-neon-purple hover:!bg-neon-purple hover:!text-black disabled:opacity-50">
-                                        <FaSave /> {editing ? 'Save Changes' : 'Schedule Event'}
-                                    </motion.button>
-                                </div>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                            ))}
+                            {form.images.length < 3 && <FileButton accept="image/*" maxMB={2} busy={uploading} onFile={upload}>Add photo</FileButton>}
+                        </div>
+                    </Field>
+                </FormModal>
+            )}
         </div>
     );
 }

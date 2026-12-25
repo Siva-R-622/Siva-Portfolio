@@ -436,3 +436,13 @@ body.hacker-mode .blur-2xl {
   font-size: 0.875rem;
   color: rgba(255, 255, 255, 0.4);
 }
+/* Rich-text boxes in the admin panel */
+.admin-editor .ql-editor {
+  min-height: 140px;
+  max-height: 50vh;
+  font-size: 15px;
+}
+
+.admin-editor-tall .ql-editor {
+  min-height: 300px;
+}

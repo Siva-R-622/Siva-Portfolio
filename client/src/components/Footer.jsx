@@ -2,16 +2,10 @@ import { useState, useEffect } from 'react';
 import { FaLinkedin, FaGithub, FaEnvelope, FaHeart } from 'react-icons/fa';
 import { SiTryhackme } from 'react-icons/si';
 import { settingsAPI } from '../utils/api';
-
-const defaultSocials = {
-    email: 'shivar6277@gmail.com',
-    github: 'https://github.com/Siva-R-Git33',
-    linkedin: 'https://linkedin.com/in/sivarr31',
-    tryhackme: 'https://tryhackme.com/p/rsshiva403'
-};
+import { DEFAULT_SOCIALS } from '../utils/defaults';
 
 export default function Footer() {
-    const [socials, setSocials] = useState(defaultSocials);
+    const [socials, setSocials] = useState(() => settingsAPI.peek('social_links') || DEFAULT_SOCIALS);
 
     useEffect(() => {
         settingsAPI.get('social_links')
@@ -46,7 +40,7 @@ export default function Footer() {
                                 className="text-gray-400 hover:text-neon-green transition-colors duration-300 text-lg"
                                 aria-label={link.label}
                             >
-                                <link.icon />
+                                <link.icon aria-hidden="true" />
                             </a>
                         ))}
                     </div>

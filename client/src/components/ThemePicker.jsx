@@ -31,7 +31,7 @@ export default function ThemePicker() {
                     >
                         <div className="flex justify-between items-center mb-3">
                             <h3 className="text-sm font-mono text-gray-300">Set Theme</h3>
-                            <button onClick={() => setIsOpen(false)} className="text-gray-500 hover:text-white transition-colors">
+                            <button onClick={() => setIsOpen(false)} aria-label="Close theme picker" className="text-gray-500 hover:text-white transition-colors">
                                 <FaTimes size={14} />
                             </button>
                         </div>
@@ -66,6 +66,7 @@ export default function ThemePicker() {
                     ${isOpen ? 'bg-white text-black scale-90' : 'bg-cyber-dark border border-cyber-border text-gray-400 hover:text-white hover:border-white hover:scale-110'}
                 `}
                 title="Change Theme"
+                aria-label="Change theme"
             >
                 <FaPalette size={20} />
             </button>

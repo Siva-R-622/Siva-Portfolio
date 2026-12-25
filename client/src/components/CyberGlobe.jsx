@@ -15,7 +15,12 @@ export default function CyberGlobe() {
         const camera = new THREE.PerspectiveCamera(45, mount.clientWidth / mount.clientHeight, 0.1, 100);
         camera.position.z = 8; // Move camera back slightly to see particles
 
-        const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        let renderer;
+        try {
+            renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
+        } catch {
+            return; // No WebGL on this device: leave the background plain
+        }
         renderer.setSize(mount.clientWidth, mount.clientHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
         mount.appendChild(renderer.domElement);
@@ -120,15 +125,15 @@ export default function CyberGlobe() {
             camera.aspect = mount.clientWidth / mount.clientHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(mount.clientWidth, mount.clientHeight);
+            renderer.render(scene, camera);
         };
         window.addEventListener('resize', handleResize);
 
         // --- Animation Loop ---
-        let animationFrameId;
+        let animationFrameId = null;
         const clock = new THREE.Clock();
 
-        const animate = () => {
-            animationFrameId = requestAnimationFrame(animate);
+        const drawFrame = () => {
             const elapsedTime = clock.getElapsedTime();
 
             // Dynamic Rotations
@@ -149,11 +154,25 @@ export default function CyberGlobe() {
             renderer.render(scene, camera);
         };
 
-        animate();
+        const animate = () => {
+            animationFrameId = requestAnimationFrame(animate);
+            drawFrame();
+        };
+
+        drawFrame();
+
+        // Animate only while visible, and not at all if the visitor prefers less motion
+        const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const observer = new IntersectionObserver(([entry]) => {
+            cancelAnimationFrame(animationFrameId);
+            if (entry.isIntersecting && !reducedMotion) animate();
+        });
+        observer.observe(mount);
 
         // --- Cleanup ---
         return () => {
             window.removeEventListener('resize', handleResize);
+            observer.disconnect();
             cancelAnimationFrame(animationFrameId);
             mount.removeChild(renderer.domElement);
 

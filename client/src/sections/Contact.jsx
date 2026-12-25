@@ -3,19 +3,12 @@ import { motion } from 'framer-motion';
 import { FaEnvelope, FaPhone, FaMapMarkerAlt, FaLinkedin, FaPaperPlane, FaGithub } from 'react-icons/fa';
 import { SiTryhackme } from 'react-icons/si';
 import { contactAPI, settingsAPI } from '../utils/api';
-
-const defaultSocials = {
-    email: 'shivar6277@gmail.com',
-    phone: '+91 9150782041',
-    github: 'https://github.com/Siva-R-Git33',
-    linkedin: 'https://linkedin.com/in/sivarr31',
-    tryhackme: 'https://tryhackme.com/p/rsshiva403'
-};
+import { DEFAULT_SOCIALS } from '../utils/defaults';
 
 const defaultAbout = {};
 
 export default function Contact() {
-    const [socials, setSocials] = useState(defaultSocials);
+    const [socials, setSocials] = useState(() => settingsAPI.peek('social_links') || DEFAULT_SOCIALS);
     const [about, setAbout] = useState(defaultAbout);
 
     const [form, setForm] = useState({ name: '', email: '', message: '' });
@@ -36,26 +29,7 @@ export default function Contact() {
         e.preventDefault();
         setStatus('loading');
         try {
-            const currentDateTime = new Date().toLocaleString();
-            const formattedMessage = `${form.message}\n\n--- Sent locally at: ${currentDateTime} ---`;
-
-            // 1. Send to Web3Forms for Email Notification
-            await fetch('https://api.web3forms.com/submit', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                },
-                body: JSON.stringify({
-                    access_key: '858d4dd1-d07f-4cee-9b41-8cac8e6dfa47',
-                    name: form.name,
-                    email: form.email,
-                    message: formattedMessage
-                })
-            });
-
-            // 2. Save to Supabase Database
-            await contactAPI.send(form);
+            await contactAPI.submitForm(form);
 
             setStatus('success');
             setStatusMsg('Message sent! I\'ll get back to you soon.');
@@ -143,12 +117,13 @@ export default function Contact() {
                                     <motion.a
                                         key={social.label}
                                         href={social.href}
+                                        aria-label={social.label}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         whileHover={{ scale: 1.1 }}
                                         className={`w-12 h-12 rounded-xl bg-cyber-gray flex items-center justify-center text-gray-400 transition-all duration-300 ${social.color}`}
                                     >
-                                        <social.icon className="text-lg" />
+                                        <social.icon className="text-lg" aria-hidden="true" />
                                     </motion.a>
                                 ))}
                             </div>
@@ -165,8 +140,9 @@ export default function Contact() {
                             <h3 className="text-xl font-bold text-white mb-6">Send a message</h3>
                             <div className="space-y-4">
                                 <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Name</label>
+                                    <label className="block text-gray-400 text-sm mb-1 font-mono" htmlFor="contact-name">Name</label>
                                     <input
+                                        id="contact-name"
                                         type="text"
                                         required
                                         value={form.name}
@@ -176,8 +152,9 @@ export default function Contact() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Email</label>
+                                    <label className="block text-gray-400 text-sm mb-1 font-mono" htmlFor="contact-email">Email</label>
                                     <input
+                                        id="contact-email"
                                         type="email"
                                         required
                                         value={form.email}
@@ -187,8 +164,9 @@ export default function Contact() {
                                     />
                                 </div>
                                 <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Message</label>
+                                    <label className="block text-gray-400 text-sm mb-1 font-mono" htmlFor="contact-message">Message</label>
                                     <textarea
+                                        id="contact-message"
                                         required
                                         rows={5}
                                         value={form.message}
@@ -212,6 +190,7 @@ export default function Contact() {
                             {/* Status Toast */}
                             {status && status !== 'loading' && (
                                 <motion.div
+                                    role="status"
                                     initial={{ opacity: 0, y: 10 }}
                                     animate={{ opacity: 1, y: 0 }}
                                     className={`mt-4 px-4 py-3 rounded-lg text-sm font-mono ${status === 'success'

@@ -1,10 +1,12 @@
 import { useState, useRef, useMemo } from 'react';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
-import { storageAPI } from '../utils/api';
+import { friendlyError, useAdminUI } from './ui';
+import { uploadFile } from './helpers';
 import { FaSpinner } from 'react-icons/fa';
 
 export default function BlogEditor({ content, setContent }) {
+    const { toast } = useAdminUI();
     const quillRef = useRef(null);
     const [uploading, setUploading] = useState(false);
 
@@ -20,17 +22,13 @@ export default function BlogEditor({ content, setContent }) {
             if (!file) return;
 
             if (file.size > 2 * 1024 * 1024) {
-                alert('Image must be under 2MB.');
+                toast('That image is too big. The limit is 2 MB.', 'error');
                 return;
             }
 
             setUploading(true);
             try {
-                const filename = `img_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '')}`;
-                const path = `blog-inline/${filename}`;
-
-                await storageAPI.uploadFile('uploads', path, file);
-                const { data: url } = storageAPI.getPublicUrl('uploads', path);
+                const { url } = await uploadFile('blog-inline', file);
 
                 // Insert into editor
                 const quill = quillRef.current.getEditor();
@@ -40,7 +38,7 @@ export default function BlogEditor({ content, setContent }) {
 
             } catch (err) {
                 console.error('Upload failed:', err);
-                alert('Failed to upload inline image.');
+                toast(friendlyError(err), 'error');
             } finally {
                 setUploading(false);
             }
@@ -77,10 +75,10 @@ export default function BlogEditor({ content, setContent }) {
                 ref={quillRef}
                 theme="snow"
                 value={content}
-                onChange={setContent}
+                onChange={(value, _delta, source) => { if (source === 'user') setContent(value); }}
                 modules={modules}
-                className="h-[400px] pb-10" // Extra padding to accommodate Quill toolbar
-                placeholder="Write your amazing rich-text blog post here..."
+                className="admin-editor admin-editor-tall"
+                placeholder="Write your post here..."
             />
         </div>
     );

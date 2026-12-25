@@ -3,11 +3,11 @@ import { Routes, Route } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { settingsAPI } from './utils/api';
 import { isAdminHost } from './utils/site';
+import { DEFAULT_OG_IMAGE } from './utils/defaults';
 import LoadingScreen from './components/LoadingScreen';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
-import BlogPost from './pages/BlogPost';
 import HackerModeToggle from './components/HackerModeToggle';
 import HireMeModal from './components/HireMeModal';
 import CommandPalette from './components/CommandPalette';
@@ -16,6 +16,7 @@ import GlobalBackground from './components/GlobalBackground';
 import NotFound from './pages/NotFound';
 
 // Lazy-loaded routes for performance optimization
+const BlogPost = React.lazy(() => import('./pages/BlogPost'));
 const SecurityLab = React.lazy(() => import('./pages/SecurityLab'));
 const AdminApp = React.lazy(() => import('./pages/AdminApp'));
 import useTheme from './hooks/useTheme';
@@ -26,7 +27,7 @@ function App() {
         title: 'Siva R | Cybersecurity Portfolio',
         description: 'Aspiring Ethical Hacker and Blue Team professional focused on vulnerability assessment and threat detection.',
         keywords: 'cybersecurity, ethical hacking, blue team, penetration testing, CTF, portfolio, security analyst',
-        ogImage: 'https://api.dicebear.com/7.x/bottts/svg?seed=hacker'
+        ogImage: DEFAULT_OG_IMAGE
     });
     useTheme();
 
@@ -36,8 +37,15 @@ function App() {
             if (res.data) setSeo(prev => ({ ...prev, ...res.data }));
         }).catch(() => { });
 
-        const timer = setTimeout(() => setLoading(false), 1200);
-        return () => clearTimeout(timer);
+        // Hide the loader once the settings are in, so visitors never see default
+        // text first. Give up waiting after 4 seconds if the database is slow.
+        const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+        let active = true;
+        Promise.all([
+            wait(1200),
+            isAdminHost || Promise.race([settingsAPI.preload().catch(() => { }), wait(4000)]),
+        ]).then(() => active && setLoading(false));
+        return () => { active = false; };
     }, []);
 
     if (loading) return <LoadingScreen />;

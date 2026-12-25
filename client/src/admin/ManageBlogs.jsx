@@ -1,262 +1,125 @@
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FaPlus, FaEdit, FaTrash, FaTimes, FaSave, FaEye, FaEyeSlash, FaImage, FaSpinner } from 'react-icons/fa';
-import { blogsAPI, settingsAPI, storageAPI } from '../utils/api';
+import { useLocation } from 'react-router-dom';
+import { FaExternalLinkAlt, FaPen, FaPlus, FaTrash } from 'react-icons/fa';
+import { blogsAPI } from '../utils/api';
+import { SITE_URL } from '../utils/site';
 import BlogEditor from './BlogEditor';
+import SectionNotice from './SectionNotice';
+import { Badge, Button, Card, EmptyState, Field, FormModal, ListState, PageHeader, SearchBox, Switch, TagField, TextField, buttonClass, friendlyError, useAdminUI, useList } from './ui';
+import { formatDate, plainText } from './helpers';
+
+const EMPTY = { title: '', slug: '', content: '', excerpt: '', tags: [], published: false, coverImage: '' };
+const TAGS = ['CTF', 'Writeup', 'Blue Team', 'Pentesting'];
+const toSlug = (text) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 export default function ManageBlogs() {
-    const [posts, setPosts] = useState([]);
-    const [showModal, setShowModal] = useState(false);
+    const { toast, confirm } = useAdminUI();
+    const { state } = useLocation();
+    const list = useList(blogsAPI.getAllAdmin);
+    const [search, setSearch] = useState('');
     const [editing, setEditing] = useState(null);
-    const [showBlogSection, setShowBlogSection] = useState(true);
-    const [uploadingCover, setUploadingCover] = useState(false);
-    const [form, setForm] = useState({
-        title: '', slug: '', content: '', excerpt: '', tags: '', published: false, coverImage: ''
-    });
+    const [form, setForm] = useState(EMPTY);
+    const [busy, setBusy] = useState(false);
 
-    const load = () => blogsAPI.getAllAdmin().then((res) => setPosts(res.data)).catch(() => { });
+    const open = (p) => {
+        const initial = p ? {
+            title: p.title, slug: p.slug, content: p.content, excerpt: p.excerpt || '',
+            tags: p.tags || [], published: p.published, coverImage: p.coverImage || '',
+        } : EMPTY;
+        setForm(initial);
+        setEditing({ id: p?.id, initial });
+    };
+    useEffect(() => { if (state?.openNew) open(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    useEffect(() => {
-        load();
-        settingsAPI.get('showBlogSection').then((r) => {
-            if (r.data !== null) setShowBlogSection(r.data);
-        }).catch(() => { });
-    }, []);
-
-    const toggleBlogSection = async () => {
-        const next = !showBlogSection;
-        setShowBlogSection(next);
+    const save = async (published) => {
+        const slug = toSlug(form.slug || form.title);
+        if (!form.title.trim()) return toast('Please add a title.', 'error');
+        if (!slug) return toast('Please add a web address using letters or numbers.', 'error');
+        if (!plainText(form.content) && !form.content.includes('<img')) return toast('Please write something in the post first.', 'error');
+        setBusy(true);
         try {
-            await settingsAPI.set('showBlogSection', next);
-        } catch {
-            setShowBlogSection(!next); // revert on error
-        }
-    };
-
-    const openNew = () => {
-        setEditing(null);
-        setForm({ title: '', slug: '', content: '', excerpt: '', tags: '', published: false, coverImage: '' });
-        setShowModal(true);
-    };
-
-    const openEdit = (p) => {
-        setEditing(p);
-        setForm({
-            title: p.title, slug: p.slug, content: p.content,
-            excerpt: p.excerpt || '', tags: p.tags?.join(', ') || '',
-            published: p.published, coverImage: p.coverImage || ''
-        });
-        setShowModal(true);
-    };
-
-    const handleCoverUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        if (file.size > 2 * 1024 * 1024) {
-            alert('Cover image must be under 2MB.');
-            return;
-        }
-
-        setUploadingCover(true);
-        try {
-            const filename = `cover_${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.]/g, '')}`;
-            const path = `blog-covers/${filename}`;
-
-            await storageAPI.uploadFile('uploads', path, file);
-            const { data: url } = storageAPI.getPublicUrl('uploads', path);
-
-            setForm({ ...form, coverImage: url });
+            const data = { ...form, slug, published };
+            if (editing.id) await blogsAPI.update(editing.id, data);
+            else await blogsAPI.create(data);
+            toast(published ? 'Saved. The post is published.' : 'Saved as a draft. Visitors cannot see it.');
+            setEditing(null);
+            list.reload();
         } catch (err) {
-            console.error('Upload failed:', err);
-            alert('Failed to upload cover image.');
+            toast(friendlyError(err), 'error');
         } finally {
-            setUploadingCover(false);
+            setBusy(false);
         }
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        const data = {
-            ...form,
-            slug: form.slug || form.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
-            tags: form.tags.split(',').map((s) => s.trim()).filter(Boolean),
-        };
+    const togglePublished = async (p, published) => {
         try {
-            if (editing) {
-                await blogsAPI.update(editing.id, data);
-            } else {
-                await blogsAPI.create(data);
-            }
-            setShowModal(false);
-            load();
-        } catch (err) {
-            alert(err.response?.data?.message || 'Error saving post');
-        }
+            await blogsAPI.update(p.id, { published });
+            toast(published ? `"${p.title}" is published.` : `"${p.title}" is now a hidden draft.`);
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
-    const handleDelete = async (id) => {
-        if (!confirm('Delete this post?')) return;
-        await blogsAPI.delete(id);
-        load();
+    const remove = async (p) => {
+        if (!await confirm({ title: 'Delete this post?', message: `"${p.title}" will be deleted for good. To hide it instead, switch it off.` })) return;
+        try {
+            await blogsAPI.delete(p.id);
+            toast('Post deleted.');
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
+
+    const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+    const shown = list.items.filter((p) => `${p.title} ${(p.tags || []).join(' ')}`.toLowerCase().includes(search.toLowerCase()));
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold text-white">Blog Posts</h1>
-                <button onClick={openNew} className="cyber-btn-solid text-sm flex items-center gap-2">
-                    <FaPlus /> New Post
-                </button>
-            </div>
+            <PageHeader title="Blog posts" description="Articles and CTF write-ups. Drafts stay private until you publish them.">
+                <Button onClick={() => open(null)}><FaPlus /> Write a post</Button>
+            </PageHeader>
+            <SectionNotice id="Blog" name="Blog" />
 
-            {/* Blog Section Visibility Toggle */}
-            <div className="cyber-card mb-6">
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                    <div>
-                        <h2 style={{ color: '#ffffff', fontWeight: '600', marginBottom: '4px' }}>Blog Section Visibility</h2>
-                        <p style={{ color: '#9ca3af', fontSize: '13px' }}>Show or hide the entire Blog section on your portfolio homepage.</p>
-                        <p style={{ fontSize: '11px', fontFamily: 'monospace', marginTop: '8px', color: showBlogSection ? '#00ff41' : '#6b7280' }}>
-                            {showBlogSection ? '● Visible on site' : '○ Hidden from site'}
-                        </p>
-                    </div>
-                    <button
-                        onClick={toggleBlogSection}
-                        style={{
-                            position: 'relative',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            width: '56px',
-                            height: '28px',
-                            borderRadius: '9999px',
-                            border: 'none',
-                            cursor: 'pointer',
-                            transition: 'background 0.3s',
-                            background: showBlogSection ? '#00ff41' : '#1a1a2e',
-                            outline: '1px solid #2a2a4a',
-                            flexShrink: 0,
-                            marginLeft: '16px',
-                        }}
-                    >
-                        <span
-                            style={{
-                                display: 'inline-block',
-                                width: '20px',
-                                height: '20px',
-                                borderRadius: '50%',
-                                background: 'white',
-                                boxShadow: '0 1px 4px rgba(0,0,0,0.4)',
-                                transition: 'transform 0.3s',
-                                transform: showBlogSection ? 'translateX(32px)' : 'translateX(4px)',
-                            }}
-                        />
-                    </button>
-                </div>
-            </div>
-
-            <div className="space-y-3">
-                {posts.map((p) => (
-                    <div key={p.id} className="cyber-card flex items-center justify-between">
-                        <div className="min-w-0 flex-1">
+            <ListState {...list}>
+                {list.items.length > 5 && <SearchBox value={search} onChange={setSearch} placeholder="Search posts" />}
+                <div className="space-y-3">
+                    {shown.map((p) => (
+                        <Card key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-white font-semibold">{p.title}</h3>
+                                    {p.published ? <Badge color="green">Published</Badge> : <Badge color="yellow">Draft</Badge>}
+                                </div>
+                                <p className="text-gray-400 text-sm truncate mt-1">{p.excerpt || plainText(p.content).slice(0, 120)}</p>
+                                <p className="text-gray-400 text-xs mt-1">{[formatDate(p.createdAt), ...(p.tags || [])].join(' · ')}</p>
+                            </div>
                             <div className="flex items-center gap-2">
-                                <h3 className="text-white font-semibold truncate">{p.title}</h3>
-                                {p.published ? (
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-neon-green/10 text-neon-green shrink-0">Published</span>
-                                ) : (
-                                    <span className="text-xs px-2 py-0.5 rounded-full bg-gray-600/30 text-gray-400 shrink-0">Draft</span>
-                                )}
+                                <Switch checked={!!p.published} onChange={(v) => togglePublished(p, v)} label={`Publish ${p.title}`} />
+                                {p.published && <a href={`${SITE_URL}/blog/${p.slug}`} target="_blank" rel="noreferrer" className={buttonClass('ghost')} aria-label={`View ${p.title}`}><FaExternalLinkAlt /></a>}
+                                <Button variant="secondary" onClick={() => open(p)}><FaPen /> Edit</Button>
+                                <Button variant="dangerGhost" aria-label={`Delete ${p.title}`} onClick={() => remove(p)}><FaTrash /></Button>
                             </div>
-                            <p className="text-gray-500 text-sm font-mono">/blog/{p.slug}</p>
-                            <div className="flex gap-2 mt-1">
-                                {p.tags?.map((t) => (
-                                    <span key={t} className="text-xs font-mono px-2 py-0.5 rounded bg-neon-blue/10 text-neon-blue">{t}</span>
-                                ))}
-                            </div>
-                        </div>
-                        <div className="flex gap-2 shrink-0 ml-4">
-                            <button onClick={() => openEdit(p)} className="p-2 rounded-lg bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 transition-all">
-                                <FaEdit />
-                            </button>
-                            <button onClick={() => handleDelete(p.id)} className="p-2 rounded-lg bg-neon-red/10 text-neon-red hover:bg-neon-red/20 transition-all">
-                                <FaTrash />
-                            </button>
-                        </div>
-                    </div>
-                ))}
-                {posts.length === 0 && (
-                    <p className="text-gray-500 text-center py-8 font-mono text-sm">No blog posts yet. Write your first post!</p>
-                )}
-            </div>
+                        </Card>
+                    ))}
+                    {list.items.length === 0 && <EmptyState title="No posts yet" message="Write about a CTF you solved or something you learned."><Button onClick={() => open(null)}><FaPlus /> Write a post</Button></EmptyState>}
+                    {list.items.length > 0 && shown.length === 0 && <p className="text-gray-400 text-sm py-6 text-center">Nothing matches "{search}".</p>}
+                </div>
+            </ListState>
 
-            {/* Modal */}
-            <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="glass rounded-xl p-6 w-full max-w-5xl max-h-[95vh] overflow-y-auto"
-                        >
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-lg font-bold text-white">{editing ? 'Edit Post' : 'New Post'}</h2>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-white"><FaTimes /></button>
-                            </div>
-                            <form onSubmit={handleSubmit} className="space-y-3">
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Title</label>
-                                    <input type="text" required value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
-                                        className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm" />
-                                </div>
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Slug (auto-generated if empty)</label>
-                                    <input type="text" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })}
-                                        className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm"
-                                        placeholder="my-blog-post" />
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Excerpt</label>
-                                        <input type="text" value={form.excerpt} onChange={(e) => setForm({ ...form, excerpt: e.target.value })}
-                                            className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm"
-                                            placeholder="Short description..." />
-                                    </div>
-                                    <div>
-                                        <label className="block text-gray-400 text-sm mb-1 font-mono">Cover Image (URL or Upload)</label>
-                                        <div className="flex gap-2">
-                                            <input type="text" value={form.coverImage} onChange={(e) => setForm({ ...form, coverImage: e.target.value })}
-                                                className="flex-1 bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm"
-                                                placeholder="https://..." />
-                                            <label className="flex items-center justify-center bg-cyber-dark border border-cyber-border rounded-lg px-4 cursor-pointer hover:border-neon-green transition-colors disabled:opacity-50">
-                                                {uploadingCover ? <FaSpinner className="animate-spin text-neon-green" /> : <FaImage className="text-gray-400" />}
-                                                <input type="file" accept="image/*" className="hidden" onChange={handleCoverUpload} disabled={uploadingCover} />
-                                            </label>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Content</label>
-                                    <BlogEditor content={form.content} setContent={(c) => setForm({ ...form, content: c })} />
-                                </div>
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Tags (comma-separated: CTF, Blue Team, Pentesting)</label>
-                                    <input type="text" value={form.tags} onChange={(e) => setForm({ ...form, tags: e.target.value })}
-                                        className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm" />
-                                </div>
-                                <label className="flex items-center gap-2 text-gray-300 text-sm cursor-pointer">
-                                    <input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })}
-                                        className="accent-neon-green" />
-                                    Published
-                                </label>
-                                <button type="submit" className="w-full cyber-btn-solid flex items-center justify-center gap-2">
-                                    <FaSave /> {editing ? 'Update' : 'Create'}
-                                </button>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+            {editing && (
+                <FormModal size="lg" title={editing.id ? 'Edit post' : 'Write a post'} form={form} initial={editing.initial} onClose={() => setEditing(null)} onSubmit={() => save(form.published)}
+                    footer={<>
+                        <Button variant="secondary" busy={busy} onClick={() => save(false)}>Save as draft</Button>
+                        <Button busy={busy} onClick={() => save(true)}>{editing.id && editing.initial.published ? 'Save changes' : 'Publish'}</Button>
+                    </>}>
+                    <TextField label="Title" value={form.title} onChange={set('title')} placeholder="How I solved the Blue room on TryHackMe" />
+                    <Field label="Post">
+                        <BlogEditor content={form.content} setContent={set('content')} />
+                    </Field>
+                    <TextField label="Short summary" value={form.excerpt} onChange={set('excerpt')} rows={2} optional hint="One or two sentences shown in the post list and in search results." />
+                    <TagField label="Topics" value={form.tags} onChange={set('tags')} suggestions={TAGS} placeholder="CTF" optional />
+                    <TextField label="Web address" value={form.slug} onChange={set('slug')} placeholder={toSlug(form.title) || 'my-post'} optional
+                        hint={`Leave empty to create it from the title. ${SITE_URL}/blog/${toSlug(form.slug || form.title) || 'my-post'}${editing.initial.published ? ' (changing it breaks links people already have)' : ''}`} />
+                </FormModal>
+            )}
         </div>
     );
 }

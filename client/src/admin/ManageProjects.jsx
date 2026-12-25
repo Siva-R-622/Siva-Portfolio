@@ -1,192 +1,139 @@
 import { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FaPlus, FaEdit, FaTrash, FaTimes, FaSave, FaGithub } from 'react-icons/fa';
+import { useLocation } from 'react-router-dom';
+import { FaPen, FaPlus, FaTrash } from 'react-icons/fa';
 import ReactQuill from 'react-quill';
 import 'react-quill/dist/quill.snow.css';
 import { projectsAPI, settingsAPI } from '../utils/api';
+import { Badge, Button, Card, EmptyState, Field, FormModal, ListState, PageHeader, SearchBox, Switch, SwitchRow, TagField, TextField, friendlyError, useAdminUI, useList } from './ui';
+import { plainText } from './helpers';
+
+const EMPTY = { title: '', description: '', techStack: [], githubLink: '', liveLink: '', featured: false, published: true };
 
 export default function ManageProjects() {
-    const [projects, setProjects] = useState([]);
-    const [showModal, setShowModal] = useState(false);
-    const [editing, setEditing] = useState(null);
-    const [showGithubRepos, setShowGithubRepos] = useState(true);
-    const [form, setForm] = useState({
-        title: '', description: '', techStack: '', githubLink: '', liveLink: '', featured: false, published: true
-    });
+    const { toast, confirm } = useAdminUI();
+    const { state } = useLocation();
+    const list = useList(projectsAPI.getAllAdmin);
+    const [search, setSearch] = useState('');
+    const [showRepos, setShowRepos] = useState(true);
+    const [editing, setEditing] = useState(null); // { id, initial }
+    const [form, setForm] = useState(EMPTY);
+    const [busy, setBusy] = useState(false);
 
-    const load = async () => {
+    const open = (p) => {
+        const initial = p ? {
+            title: p.title, description: p.description, techStack: p.techStack || [], githubLink: p.githubLink || '',
+            liveLink: p.liveLink || '', featured: p.featured || false, published: p.published !== false,
+        } : EMPTY;
+        setForm(initial);
+        setEditing({ id: p?.id, initial });
+    };
+
+    useEffect(() => {
+        settingsAPI.get('showGitHubRepos').then((r) => setShowRepos(r.data !== false)).catch(() => { });
+        if (state?.openNew) open(null);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const save = async (published) => {
+        if (!form.title.trim()) return toast('Please add a title.', 'error');
+        if (!plainText(form.description)) return toast('Please add a description.', 'error');
+        setBusy(true);
         try {
-            const [projRes, settingsRes] = await Promise.all([
-                projectsAPI.getAllAdmin(),
-                settingsAPI.get('showGitHubRepos')
-            ]);
-            setProjects(projRes.data || []);
-            setShowGithubRepos(settingsRes.data !== false);
+            const data = { ...form, published };
+            if (editing.id) await projectsAPI.update(editing.id, data);
+            else await projectsAPI.create(data);
+            toast(published ? 'Saved. The project is on your site.' : 'Saved as a draft. Visitors cannot see it.');
+            setEditing(null);
+            list.reload();
         } catch (err) {
-            console.error(err);
+            toast(friendlyError(err), 'error');
+        } finally {
+            setBusy(false);
         }
     };
 
-    useEffect(() => { load(); }, []);
-
-    const toggleGithubRepos = async () => {
-        const newValue = !showGithubRepos;
-        setShowGithubRepos(newValue);
+    const togglePublished = async (p, published) => {
         try {
-            await settingsAPI.set('showGitHubRepos', newValue);
-        } catch (err) {
-            alert('Failed to update setting');
-            setShowGithubRepos(!newValue); // revert on fail
-        }
+            await projectsAPI.update(p.id, { published });
+            toast(published ? `"${p.title}" is now on your site.` : `"${p.title}" is now a hidden draft.`);
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
-    const openNew = () => {
-        setEditing(null);
-        setForm({ title: '', description: '', techStack: '', githubLink: '', liveLink: '', featured: false, published: true });
-        setShowModal(true);
-    };
-
-    const openEdit = (p) => {
-        setEditing(p);
-        setForm({
-            title: p.title, description: p.description,
-            techStack: p.techStack?.join(', ') || '',
-            githubLink: p.githubLink || '', liveLink: p.liveLink || '',
-            featured: p.featured || false,
-            published: p.published !== false, // Default to true if undefined
-        });
-        setShowModal(true);
-    };
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        const data = { ...form, techStack: form.techStack.split(',').map((s) => s.trim()).filter(Boolean) };
+    const remove = async (p) => {
+        if (!await confirm({ title: 'Delete this project?', message: `"${p.title}" will be deleted for good. To hide it instead, switch it off.` })) return;
         try {
-            if (editing) {
-                await projectsAPI.update(editing.id, data);
-            } else {
-                await projectsAPI.create(data);
-            }
-            setShowModal(false);
-            load();
-        } catch (err) {
-            alert(err.response?.data?.message || 'Error saving project');
-        }
+            await projectsAPI.delete(p.id);
+            toast('Project deleted.');
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
-    const handleDelete = async (id) => {
-        if (!confirm('Delete this project?')) return;
-        await projectsAPI.delete(id);
-        load();
+    const toggleRepos = async (next) => {
+        setShowRepos(next);
+        try {
+            await settingsAPI.set('showGitHubRepos', next);
+            toast(next ? 'GitHub repositories are shown on your site.' : 'GitHub repositories are hidden.');
+        } catch (err) { setShowRepos(!next); toast(friendlyError(err), 'error'); }
     };
+
+    const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
+    const shown = list.items.filter((p) => `${p.title} ${(p.techStack || []).join(' ')}`.toLowerCase().includes(search.toLowerCase()));
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-                <div className="flex items-center gap-6">
-                    <h1 className="text-2xl font-bold text-white">Projects</h1>
-                    <label className="flex items-center gap-2 cursor-pointer bg-cyber-dark px-3 py-1.5 rounded-lg border border-cyber-border">
-                        <FaGithub className="text-gray-400" />
-                        <span className="text-sm text-gray-300 font-mono hidden sm:inline">Show GitHub Repos</span>
-                        <div className="relative inline-flex items-center">
-                            <input type="checkbox" className="sr-only peer" checked={showGithubRepos} onChange={toggleGithubRepos} />
-                            <div className="w-9 h-5 bg-gray-600 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-neon-green"></div>
-                        </div>
-                    </label>
+            <PageHeader title="Projects" description="The work you show on your site. Switch a project off to hide it without deleting it.">
+                <Button onClick={() => open(null)}><FaPlus /> Add project</Button>
+            </PageHeader>
+
+            <ListState {...list}>
+                {list.items.length > 5 && <SearchBox value={search} onChange={setSearch} placeholder="Search projects" />}
+                <div className="space-y-3">
+                    {shown.map((p) => (
+                        <Card key={p.id} className="flex flex-col sm:flex-row sm:items-center gap-4">
+                            <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <h3 className="text-white font-semibold">{p.title}</h3>
+                                    {p.published !== false ? <Badge color="green">On site</Badge> : <Badge color="yellow">Draft</Badge>}
+                                </div>
+                                <p className="text-gray-400 text-sm truncate mt-1">{plainText(p.description)}</p>
+                                <p className="text-gray-400 text-xs mt-1">{(p.techStack || []).join(' · ')}</p>
+                            </div>
+                            <div className="flex items-center gap-2">
+                                <Switch checked={p.published !== false} onChange={(v) => togglePublished(p, v)} label={`Show ${p.title} on site`} />
+                                <Button variant="secondary" onClick={() => open(p)}><FaPen /> Edit</Button>
+                                <Button variant="dangerGhost" aria-label={`Delete ${p.title}`} onClick={() => remove(p)}><FaTrash /></Button>
+                            </div>
+                        </Card>
+                    ))}
+                    {list.items.length === 0 && <EmptyState title="No projects yet" message="Add your first project to show what you can do."><Button onClick={() => open(null)}><FaPlus /> Add project</Button></EmptyState>}
+                    {list.items.length > 0 && shown.length === 0 && <p className="text-gray-400 text-sm py-6 text-center">Nothing matches "{search}".</p>}
                 </div>
-                <button onClick={openNew} className="cyber-btn-solid text-sm flex items-center gap-2">
-                    <FaPlus /> Add Project
-                </button>
-            </div>
+                <Card className="mt-6 !py-2">
+                    <SwitchRow title="Also show my GitHub repositories" description="Lists your public GitHub repositories below your projects." checked={showRepos} onChange={toggleRepos} />
+                </Card>
+            </ListState>
 
-            <div className="space-y-3">
-                {projects.map((p) => (
-                    <div key={p.id} className="cyber-card flex items-center justify-between">
-                        <div>
-                            <h3 className="text-white font-semibold">{p.title}</h3>
-                            <p className="text-gray-500 text-sm truncate max-w-lg">{p.description}</p>
-                            <div className="flex gap-2 mt-1">
-                                {p.techStack?.map((t) => (
-                                    <span key={t} className="text-xs font-mono px-2 py-0.5 rounded bg-neon-green/10 text-neon-green">{t}</span>
-                                ))}
-                            </div>
+            {editing && (
+                <FormModal title={editing.id ? 'Edit project' : 'Add project'} form={form} initial={editing.initial} onClose={() => setEditing(null)} onSubmit={() => save(form.published)}
+                    footer={<>
+                        <Button variant="secondary" busy={busy} onClick={() => save(false)}>Save as draft</Button>
+                        <Button busy={busy} onClick={() => save(true)}>{editing.id && editing.initial.published ? 'Save changes' : 'Save and publish'}</Button>
+                    </>}>
+                    <TextField label="Title" value={form.title} onChange={set('title')} placeholder="Malicious IP Intelligence System" />
+                    <Field label="Description" hint="What it does, and what you did.">
+                        <div className="bg-white text-black rounded-lg overflow-hidden">
+                            <ReactQuill theme="snow" value={form.description} onChange={(v, _d, source) => {
+                                if (source === 'user') set('description')(v);
+                            }} className="admin-editor" />
                         </div>
-                        <div className="flex gap-2 shrink-0 ml-4">
-                            <button onClick={() => openEdit(p)} className="p-2 rounded-lg bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 transition-all">
-                                <FaEdit />
-                            </button>
-                            <button onClick={() => handleDelete(p.id)} className="p-2 rounded-lg bg-neon-red/10 text-neon-red hover:bg-neon-red/20 transition-all">
-                                <FaTrash />
-                            </button>
-                        </div>
+                    </Field>
+                    <TagField label="Tools and technologies" value={form.techStack} onChange={set('techStack')} placeholder="Python" optional />
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <TextField label="GitHub link" type="url" value={form.githubLink} onChange={set('githubLink')} placeholder="https://github.com/..." optional />
+                        <TextField label="Live website link" type="url" value={form.liveLink} onChange={set('liveLink')} placeholder="https://..." optional />
                     </div>
-                ))}
-                {projects.length === 0 && (
-                    <p className="text-gray-500 text-center py-8 font-mono text-sm">No projects yet. Add your first project.</p>
-                )}
-            </div>
-
-            {/* Modal */}
-            <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="glass rounded-xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto"
-                        >
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-lg font-bold text-white">{editing ? 'Edit Project' : 'New Project'}</h2>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-white"><FaTimes /></button>
-                            </div>
-                            <form onSubmit={handleSubmit} className="space-y-3">
-                                <Input label="Title" value={form.title} onChange={(v) => setForm({ ...form, title: v })} required />
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Description (Rich Text)</label>
-                                    <div className="bg-white text-black rounded-lg overflow-hidden">
-                                        <ReactQuill
-                                            theme="snow"
-                                            value={form.description}
-                                            onChange={(val) => setForm({ ...form, description: val })}
-                                            className="h-48 pb-10"
-                                        />
-                                    </div>
-                                </div>
-                                <Input label="Tech Stack (comma-separated)" value={form.techStack} onChange={(v) => setForm({ ...form, techStack: v })} />
-                                <Input label="GitHub Link" value={form.githubLink} onChange={(v) => setForm({ ...form, githubLink: v })} />
-                                <Input label="Live Link" value={form.liveLink} onChange={(v) => setForm({ ...form, liveLink: v })} />
-                                <div className="flex items-center gap-6">
-                                    <label className="flex items-center gap-2 text-gray-300 text-sm cursor-pointer">
-                                        <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })}
-                                            className="accent-neon-green" />
-                                        Featured project
-                                    </label>
-                                    <label className="flex items-center gap-2 text-gray-300 text-sm cursor-pointer">
-                                        <input type="checkbox" checked={form.published} onChange={(e) => setForm({ ...form, published: e.target.checked })}
-                                            className="accent-neon-blue" />
-                                        Published (Public)
-                                    </label>
-                                </div>
-                                <button type="submit" className="w-full cyber-btn-solid flex items-center justify-center gap-2">
-                                    <FaSave /> {editing ? 'Update' : 'Create'}
-                                </button>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
-    );
-}
-
-function Input({ label, value, onChange, required }) {
-    return (
-        <div>
-            <label className="block text-gray-400 text-sm mb-1 font-mono">{label}</label>
-            <input type="text" required={required} value={value} onChange={(e) => onChange(e.target.value)}
-                className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm" />
+                </FormModal>
+            )}
         </div>
     );
 }

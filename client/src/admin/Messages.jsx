@@ -1,87 +1,62 @@
-import { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
-import { FaTrash, FaEnvelope, FaCheck } from 'react-icons/fa';
+import { useState } from 'react';
+import { FaReply, FaTrash } from 'react-icons/fa';
 import { contactAPI } from '../utils/api';
+import { Badge, Button, Card, EmptyState, ListState, PageHeader, SearchBox, buttonClass, friendlyError, useAdminUI, useList } from './ui';
+import { formatDateTime } from './helpers';
 
-export default function Messages() {
-    const [messages, setMessages] = useState([]);
+export default function Messages({ onChange }) {
+    const { toast, confirm } = useAdminUI();
+    const list = useList(contactAPI.getAll);
+    const [search, setSearch] = useState('');
+    const [filter, setFilter] = useState('all');
+    const unread = list.items.filter((m) => !m.read).length;
 
-    const load = () => contactAPI.getAll().then((res) => setMessages(res.data)).catch(() => { });
+    const refresh = async () => { await list.reload(); onChange?.(); };
 
-    useEffect(() => { load(); }, []);
-
-    const markRead = async (id) => {
-        await contactAPI.markRead(id);
-        load();
+    const setRead = async (m, read) => {
+        try { await contactAPI.markRead(m.id, read); refresh(); } catch (err) { toast(friendlyError(err), 'error'); }
+    };
+    const remove = async (m) => {
+        if (!await confirm({ title: 'Delete this message?', message: `The message from ${m.name} will be deleted for good.` })) return;
+        try { await contactAPI.delete(m.id); toast('Message deleted.'); refresh(); } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
-    const handleDelete = async (id) => {
-        if (!confirm('Delete this message?')) return;
-        await contactAPI.delete(id);
-        load();
-    };
-
-    const unreadCount = messages.filter((m) => !m.read).length;
+    const shown = list.items.filter((m) => (filter === 'all' || !m.read)
+        && `${m.name} ${m.email} ${m.message}`.toLowerCase().includes(search.toLowerCase()));
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6">
-                <div>
-                    <h1 className="text-2xl font-bold text-white">Messages</h1>
-                    {unreadCount > 0 && (
-                        <p className="text-neon-green text-sm font-mono">{unreadCount} unread message{unreadCount > 1 ? 's' : ''}</p>
-                    )}
-                </div>
-            </div>
-
-            <div className="space-y-3">
-                {messages.map((msg) => (
-                    <motion.div
-                        key={msg.id}
-                        initial={{ opacity: 0, y: 10 }}
-                        animate={{ opacity: 1, y: 0 }}
-                        className={`cyber-card ${!msg.read ? 'border-neon-green/30' : ''}`}
-                    >
-                        <div className="flex items-start justify-between gap-4">
-                            <div className="min-w-0 flex-1">
-                                <div className="flex items-center gap-2 mb-1">
-                                    <h3 className="text-white font-semibold">{msg.name}</h3>
-                                    {!msg.read && (
-                                        <span className="w-2 h-2 rounded-full bg-neon-green animate-pulse" />
-                                    )}
-                                </div>
-                                <p className="text-neon-blue text-sm font-mono mb-2">{msg.email}</p>
-                                <p className="text-gray-300 text-sm leading-relaxed">{msg.message}</p>
-                                <p className="text-gray-600 text-xs mt-2 font-mono">
-                                    {new Date(msg.created_at || msg.createdAt).toLocaleString()}
-                                </p>
-                            </div>
-                            <div className="flex gap-2 shrink-0">
-                                {!msg.read && (
-                                    <button onClick={() => markRead(msg.id)}
-                                        className="p-2 rounded-lg bg-neon-green/10 text-neon-green hover:bg-neon-green/20 transition-all"
-                                        title="Mark as read">
-                                        <FaCheck />
-                                    </button>
-                                )}
-                                <a href={`mailto:${msg.email}`}
-                                    className="p-2 rounded-lg bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 transition-all"
-                                    title="Reply">
-                                    <FaEnvelope />
-                                </a>
-                                <button onClick={() => handleDelete(msg.id)}
-                                    className="p-2 rounded-lg bg-neon-red/10 text-neon-red hover:bg-neon-red/20 transition-all"
-                                    title="Delete">
-                                    <FaTrash />
-                                </button>
-                            </div>
-                        </div>
-                    </motion.div>
-                ))}
-                {messages.length === 0 && (
-                    <p className="text-gray-500 text-center py-8 font-mono text-sm">No messages yet.</p>
+            <PageHeader title="Messages" description="Everything sent through the contact form on your site." />
+            <ListState {...list}>
+                {list.items.length > 0 && (
+                    <div className="flex gap-2 mb-4">
+                        {[['all', `All (${list.items.length})`], ['unread', `Unread (${unread})`]].map(([id, label]) => (
+                            <Button key={id} variant={filter === id ? 'secondary' : 'ghost'} aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</Button>
+                        ))}
+                    </div>
                 )}
-            </div>
+                {list.items.length > 5 && <SearchBox value={search} onChange={setSearch} placeholder="Search messages" />}
+                <div className="space-y-3">
+                    {shown.map((m) => (
+                        <Card key={m.id} className={m.read ? '' : '!border-emerald-500/60'}>
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-2">
+                                <h3 className="text-white font-semibold">{m.name}</h3>
+                                {!m.read && <Badge color="green">New</Badge>}
+                                <span className="text-gray-400 text-sm">{m.email}</span>
+                                <span className="text-gray-400 text-xs sm:ml-auto">{formatDateTime(m.created_at)}</span>
+                            </div>
+                            <p className="text-gray-200 text-sm leading-relaxed whitespace-pre-wrap break-words">{m.message}</p>
+                            <div className="flex flex-wrap gap-2 mt-4">
+                                <a href={`mailto:${m.email}?subject=${encodeURIComponent('Re: your message on my portfolio')}`} onClick={() => !m.read && setRead(m, true)} className={buttonClass('secondary')}><FaReply /> Reply by email</a>
+                                <Button variant="ghost" onClick={() => setRead(m, !m.read)}>{m.read ? 'Mark as unread' : 'Mark as read'}</Button>
+                                <Button variant="dangerGhost" onClick={() => remove(m)}><FaTrash /> Delete</Button>
+                            </div>
+                        </Card>
+                    ))}
+                    {list.items.length === 0 && <EmptyState title="No messages yet" message="When someone uses your contact form, their message appears here." />}
+                    {list.items.length > 0 && shown.length === 0 && <p className="text-gray-400 text-sm py-6 text-center">{search ? `Nothing matches "${search}".` : 'You have read everything.'}</p>}
+                </div>
+            </ListState>
         </div>
     );
 }

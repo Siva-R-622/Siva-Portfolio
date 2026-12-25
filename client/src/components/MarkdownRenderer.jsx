@@ -1,9 +1,10 @@
+import { lazy, Suspense } from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
-import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
-import { nightOwl } from 'react-syntax-highlighter/dist/esm/styles/prism';
+
+const CodeBlock = lazy(() => import('./CodeBlock'));
 
 // Strip unsafe HTML but keep the classes and inline styles the rich-text editor writes.
 // The default schema limits className on some tags (code, li, ul...), so drop those limits.
@@ -28,15 +29,9 @@ export default function MarkdownRenderer({ content }) {
                     code({ node, inline, className, children, ...props }) {
                         const match = /language-(\w+)/.exec(className || '');
                         return !inline && match ? (
-                            <SyntaxHighlighter
-                                style={nightOwl}
-                                language={match[1]}
-                                PreTag="div"
-                                className="rounded-lg !bg-cyber-gray !my-4"
-                                {...props}
-                            >
-                                {String(children).replace(/\n$/, '')}
-                            </SyntaxHighlighter>
+                            <Suspense fallback={<pre><code>{children}</code></pre>}>
+                                <CodeBlock language={match[1]} code={String(children).replace(/\n$/, '')} />
+                            </Suspense>
                         ) : (
                             <code className={className} {...props}>
                                 {children}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaCode, FaDesktop, FaShieldAlt, FaLock } from 'react-icons/fa';
 import { skillsAPI } from '../utils/api';
+import { groupSkills } from '../utils/skills';
 
 const categoryIcons = {
     'Programming': FaCode,
@@ -42,12 +43,7 @@ export default function Skills() {
             .then((res) => {
                 const data = res.data;
                 if (data.length > 0) {
-                    const g = {};
-                    data.forEach((skill) => {
-                        if (!g[skill.category]) g[skill.category] = [];
-                        g[skill.category].push(skill.name);
-                    });
-                    setGrouped(g);
+                    setGrouped(groupSkills(data));
                 }
             })
             .catch(() => { });

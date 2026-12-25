@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { settingsAPI } from '../utils/api';
+import { isAdminHost } from '../utils/site';
 
 // Each theme is defined by a hue-rotate offset from the default green palette.
 // hue-rotate(Xdeg) changes ALL rendered colors uniformly — works with Tailwind.
@@ -59,6 +60,9 @@ export function setLocalTheme(themeId) {
 
 export default function useTheme() {
     useEffect(() => {
+        // The site's colour filter would also tint admin buttons and warnings
+        if (isAdminHost) return;
+
         const localThemeId = localStorage.getItem('userTheme');
 
         settingsAPI.get('siteTheme')
