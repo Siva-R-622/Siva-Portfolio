@@ -76,7 +76,7 @@ Siva-portfolio/
 │   │   ├── pages/         # Home, BlogPost, Admin
 │   │   ├── admin/         # Admin CRUD pages
 │   │   └── utils/         # Supabase client, API abstractions
-├── api/                   # Vercel functions (Supabase proxy, header analyzer)
+├── api/                   # Vercel functions (Supabase proxy, header analyzer, daily keep-alive)
 ├── supabase.sql           # Setup script for a new database
 ├── supabase-migration.sql # Update script for an existing database
 ├── vercel.json            # Rewrites and security headers
