@@ -110,6 +110,7 @@ export default function Terminal() {
         const demoCommands = ['whoami', 'skills', 'status'];
         let timeout;
         let currentIndex = 0;
+        let stopped = false;
 
         const runDemo = () => {
             if (currentIndex >= demoCommands.length) return;
@@ -122,9 +123,10 @@ export default function Terminal() {
                     charIndex++;
                     timeout = setTimeout(typeChar, 80 + Math.random() * 60);
                 } else {
-                    timeout = setTimeout(() => {
-                        handleCommand(cmd);
+                    timeout = setTimeout(async () => {
                         setInput('');
+                        await handleCommand(cmd); // let the answer finish before the next command
+                        if (stopped) return;
                         currentIndex++;
                         timeout = setTimeout(runDemo, 1000);
                     }, 400);
@@ -135,17 +137,19 @@ export default function Terminal() {
         };
 
         timeout = setTimeout(runDemo, 1500);
-        return () => clearTimeout(timeout);
+        return () => { stopped = true; clearTimeout(timeout); };
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const typeOutput = (text) => {
         return new Promise((resolve) => {
             setIsTyping(true);
             setTypingTarget(text);
+            // Long answers type faster, so none takes more than about 1.5 seconds
+            const step = Math.max(1, Math.ceil(text.length / 150));
             let i = 0;
             const interval = setInterval(() => {
-                setTypingText(text.substring(0, i + 1));
-                i++;
+                i += step;
+                setTypingText(text.substring(0, i));
                 if (i >= text.length) {
                     clearInterval(interval);
                     setIsTyping(false);
