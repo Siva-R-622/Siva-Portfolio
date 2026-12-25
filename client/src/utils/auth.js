@@ -34,6 +34,6 @@ export const logout = async () => {
         await supabase.auth.signOut({ scope: 'local' });
     } finally {
         removeToken();
-        window.location.href = '/admin/login';
+        window.location.href = '/login';
     }
 };

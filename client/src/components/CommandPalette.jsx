@@ -77,9 +77,6 @@ export default function CommandPalette() {
                             <Command.Item cmdk-item="" onSelect={() => navigateTo('/lab', false)}>
                                 <FaShieldAlt className="text-neon-red" /> Enter Security Lab
                             </Command.Item>
-                            <Command.Item cmdk-item="" onSelect={() => navigateTo('/admin', false)}>
-                                <FaTerminal className="text-neon-blue" /> Admin Login
-                            </Command.Item>
                         </Command.Group>
                     </Command.List>
                 </Command>

@@ -1,7 +1,7 @@
 -- Run this in the Supabase SQL Editor to update an EXISTING database.
 -- For a new, empty database, run supabase.sql instead.
 --
--- First replace YOUR_ADMIN_EMAIL below with the email you use at /admin/login.
+-- First replace YOUR_ADMIN_EMAIL below with the email you use to log in to the admin panel.
 -- If no such user exists, the script stops and changes nothing.
 -- It is safe to run more than once.
 
