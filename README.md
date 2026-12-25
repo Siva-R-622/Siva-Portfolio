@@ -46,7 +46,7 @@ Already have a database from an older version? Run `supabase-migration.sql` inst
 2. Add a new user with your email and a secure password. 
 3. Add that user to the `admins` table with the query at the end of `supabase.sql`. (`supabase-migration.sql` does this for you.)
 4. Under the sign-up settings in **Authentication**, turn off new user sign-ups.
-5. You will use these credentials to log into the Admin Dashboard (`/admin/login`).
+5. You will use these credentials to log into the Admin Dashboard (`https://admin.sivaramachandran.com`).
 
 ### 5. Run Development
 
@@ -54,7 +54,7 @@ Already have a database from an older version? Run `supabase-migration.sql` inst
 npm run dev
 ```
 
-Visit **http://localhost:5173**
+Visit **http://localhost:5173**, or **http://admin.localhost:5173** for the admin panel.
 
 ## 🌐 Deployment (Vercel)
 
@@ -62,7 +62,8 @@ Visit **http://localhost:5173**
 2. Set the **Framework Preset** to `Vite`.
 3. Leave the **Root Directory** as the repository root.
 4. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_GITHUB_USERNAME` to the Vercel Environment Variables.
-5. Deploy!
+5. Under **Settings → Domains**, add both `www.sivaramachandran.com` and `admin.sivaramachandran.com` to this project. The app shows the admin panel on any hostname that starts with `admin.`.
+6. Deploy!
 
 ## 📂 Project Structure
 

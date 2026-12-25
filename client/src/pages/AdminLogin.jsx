@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { FaLock, FaUser } from 'react-icons/fa';
 import { authAPI } from '../utils/api';
 import { setToken } from '../utils/auth';
+import { SITE_URL } from '../utils/site';
 
 export default function AdminLogin() {
     const [form, setForm] = useState({ username: '', password: '' });
@@ -29,12 +30,12 @@ export default function AdminLogin() {
                     setStep('mfa');
                 } else {
                     setToken(res.data.token);
-                    navigate('/admin/dashboard');
+                    navigate('/dashboard');
                 }
             } else if (step === 'mfa') {
                 const res = await authAPI.mfaVerify(mfaData.factorId, mfaData.challengeId, totpCode);
                 setToken(res.data.token);
-                navigate('/admin/dashboard');
+                navigate('/dashboard');
             }
         } catch (err) {
             setError(err.message || 'Authentication failed');
@@ -165,7 +166,7 @@ export default function AdminLogin() {
                         )}
 
                         <div className="mt-6 text-center">
-                            <a href="/" className="text-gray-500 text-xs hover:text-neon-green transition-colors">
+                            <a href={SITE_URL} className="text-gray-500 text-xs hover:text-neon-green transition-colors">
                                 ← Back to Portfolio
                             </a>
                         </div>

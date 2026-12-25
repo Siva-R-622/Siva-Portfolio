@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { SITE_URL } from './site';
 
 // The Supabase client stores and refreshes the admin session itself,
 // so admin calls use the same client as public ones.
@@ -253,7 +254,8 @@ export const storageAPI = {
     // Get the public URL for a file
     getPublicUrl: (bucket, path) => {
         const { data } = supabase.storage.from(bucket).getPublicUrl(path);
-        return { data: data.publicUrl };
+        // Files uploaded from the admin site must still link to the public site
+        return { data: data.publicUrl.replace(window.location.origin, SITE_URL) };
     },
     // Delete a file
     deleteFile: async (bucket, path) => {

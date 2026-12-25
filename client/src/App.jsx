@@ -2,12 +2,12 @@ import React, { useState, useEffect, Suspense } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { Helmet } from 'react-helmet-async';
 import { settingsAPI } from './utils/api';
+import { isAdminHost } from './utils/site';
 import LoadingScreen from './components/LoadingScreen';
 import Navbar from './components/Navbar';
 import Footer from './components/Footer';
 import Home from './pages/Home';
 import BlogPost from './pages/BlogPost';
-import AdminLogin from './pages/AdminLogin';
 import HackerModeToggle from './components/HackerModeToggle';
 import HireMeModal from './components/HireMeModal';
 import CommandPalette from './components/CommandPalette';
@@ -17,7 +17,7 @@ import NotFound from './pages/NotFound';
 
 // Lazy-loaded routes for performance optimization
 const SecurityLab = React.lazy(() => import('./pages/SecurityLab'));
-const AdminDashboard = React.lazy(() => import('./pages/AdminDashboard'));
+const AdminApp = React.lazy(() => import('./pages/AdminApp'));
 import useTheme from './hooks/useTheme';
 
 function App() {
@@ -41,6 +41,17 @@ function App() {
     }, []);
 
     if (loading) return <LoadingScreen />;
+
+    if (isAdminHost) {
+        return (
+            <div className="min-h-screen grid-bg relative z-0">
+                <GlobalBackground />
+                <Suspense fallback={<LoadingScreen />}>
+                    <AdminApp />
+                </Suspense>
+            </div>
+        );
+    }
 
     return (
         <div className="min-h-screen grid-bg relative z-0">
@@ -90,8 +101,6 @@ function App() {
                             </div>
                         }
                     />
-                    <Route path="/admin/login" element={<AdminLogin />} />
-                    <Route path="/admin/*" element={<AdminDashboard />} />
                     {/* Catch-all 404 Route */}
                     <Route
                         path="*"

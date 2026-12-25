@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Routes, Route, Link, useNavigate, useLocation } from 'react-router-dom';
+import { Routes, Route, Link, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FaProjectDiagram, FaBlog, FaCogs, FaEnvelope, FaSignOutAlt, FaHome, FaTachometerAlt, FaCertificate, FaEdit, FaPalette, FaKey, FaTimes, FaBars } from 'react-icons/fa';
 import { isAuthenticated, logout } from '../utils/auth';
 import { authAPI } from '../utils/api';
+import { SITE_URL } from '../utils/site';
 import ManageProjects from '../admin/ManageProjects';
 import ManageBlogs from '../admin/ManageBlogs';
 import ManageSkills from '../admin/ManageSkills';
@@ -18,34 +19,34 @@ import Messages from '../admin/Messages';
 import { FaToggleOn, FaChartLine, FaShieldAlt, FaCalendarAlt, FaGripLines } from 'react-icons/fa';
 
 const menuItems = [
-    { path: '/admin/dashboard', label: 'Dashboard', icon: FaTachometerAlt },
-    { path: '/admin/features', label: 'Features & Layout', icon: FaToggleOn },
-    { path: '/admin/content', label: 'Site Content', icon: FaEdit },
-    { path: '/admin/theme', label: 'Theme', icon: FaPalette },
-    { path: '/admin/security', label: 'Security (2FA)', icon: FaShieldAlt },
-    { path: '/admin/analytics', label: 'Analytics', icon: FaChartLine },
-    { path: '/admin/projects', label: 'Projects', icon: FaProjectDiagram },
-    { path: '/admin/blogs', label: 'Blog Posts', icon: FaBlog },
-    { path: '/admin/skills', label: 'Skills', icon: FaCogs },
-    { path: '/admin/certifications', label: 'Certifications', icon: FaCertificate },
-    { path: '/admin/events', label: 'Events', icon: FaCalendarAlt },
-    { path: '/admin/messages', label: 'Messages', icon: FaEnvelope },
+    { path: '/dashboard', label: 'Dashboard', icon: FaTachometerAlt },
+    { path: '/features', label: 'Features & Layout', icon: FaToggleOn },
+    { path: '/content', label: 'Site Content', icon: FaEdit },
+    { path: '/theme', label: 'Theme', icon: FaPalette },
+    { path: '/security', label: 'Security (2FA)', icon: FaShieldAlt },
+    { path: '/analytics', label: 'Analytics', icon: FaChartLine },
+    { path: '/projects', label: 'Projects', icon: FaProjectDiagram },
+    { path: '/blogs', label: 'Blog Posts', icon: FaBlog },
+    { path: '/skills', label: 'Skills', icon: FaCogs },
+    { path: '/certifications', label: 'Certifications', icon: FaCertificate },
+    { path: '/events', label: 'Events', icon: FaCalendarAlt },
+    { path: '/messages', label: 'Messages', icon: FaEnvelope },
 ];
 
 function DashboardHome() {
     return (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
             {[
-                { label: 'Features & Layout', icon: FaToggleOn, color: 'neon-purple', path: '/admin/features' },
-                { label: 'Security (2FA)', icon: FaShieldAlt, color: 'neon-red', path: '/admin/security' },
-                { label: 'Analytics', icon: FaChartLine, color: 'neon-green', path: '/admin/analytics' },
-                { label: 'Site Content', icon: FaEdit, color: 'neon-blue', path: '/admin/content' },
-                { label: 'Projects', icon: FaProjectDiagram, color: 'neon-purple', path: '/admin/projects' },
-                { label: 'Blog Posts', icon: FaBlog, color: 'neon-green', path: '/admin/blogs' },
-                { label: 'Skills', icon: FaCogs, color: 'neon-blue', path: '/admin/skills' },
-                { label: 'Certifications', icon: FaCertificate, color: 'neon-blue', path: '/admin/certifications' },
-                { label: 'Events', icon: FaCalendarAlt, color: 'neon-purple', path: '/admin/events' },
-                { label: 'Messages', icon: FaEnvelope, color: 'neon-red', path: '/admin/messages' },
+                { label: 'Features & Layout', icon: FaToggleOn, color: 'neon-purple', path: '/features' },
+                { label: 'Security (2FA)', icon: FaShieldAlt, color: 'neon-red', path: '/security' },
+                { label: 'Analytics', icon: FaChartLine, color: 'neon-green', path: '/analytics' },
+                { label: 'Site Content', icon: FaEdit, color: 'neon-blue', path: '/content' },
+                { label: 'Projects', icon: FaProjectDiagram, color: 'neon-purple', path: '/projects' },
+                { label: 'Blog Posts', icon: FaBlog, color: 'neon-green', path: '/blogs' },
+                { label: 'Skills', icon: FaCogs, color: 'neon-blue', path: '/skills' },
+                { label: 'Certifications', icon: FaCertificate, color: 'neon-blue', path: '/certifications' },
+                { label: 'Events', icon: FaCalendarAlt, color: 'neon-purple', path: '/events' },
+                { label: 'Messages', icon: FaEnvelope, color: 'neon-red', path: '/messages' },
             ].map((item) => (
                 <Link
                     key={item.label}
@@ -82,7 +83,7 @@ export default function AdminDashboard() {
 
     useEffect(() => {
         if (!isAuthenticated()) {
-            navigate('/admin/login');
+            navigate('/login');
         }
     }, [navigate]);
 
@@ -145,7 +146,7 @@ export default function AdminDashboard() {
                 bg-cyber-dark border-r border-cyber-border transition-all duration-300 flex flex-col shrink-0
             `}>
                 <div className="p-4 border-b border-cyber-border flex items-center justify-between">
-                    <Link to="/" className="flex items-center gap-2">
+                    <Link to="/dashboard" className="flex items-center gap-2">
                         <span className="text-xl font-bold font-mono neon-text">{'<SR/>'}</span>
                         {sidebarOpen && <span className="text-gray-400 text-sm">Admin</span>}
                     </Link>
@@ -182,10 +183,10 @@ export default function AdminDashboard() {
                 </nav>
 
                 <div className="p-3 border-t border-cyber-border space-y-1">
-                    <Link to="/" className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-cyber-gray transition-all">
+                    <a href={SITE_URL} className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm text-gray-400 hover:text-white hover:bg-cyber-gray transition-all">
                         <FaHome className="shrink-0" />
                         {sidebarOpen && 'View Site'}
-                    </Link>
+                    </a>
                     <button
                         onClick={() => {
                             setPasswordForm({ newPassword: '', confirmPassword: '' });
@@ -212,7 +213,7 @@ export default function AdminDashboard() {
             <main className="flex-1 overflow-y-auto flex flex-col h-screen">
                 {/* Mobile Header Bar */}
                 <div className="md:hidden flex items-center justify-between p-4 border-b border-cyber-border bg-cyber-dark shrink-0">
-                    <Link to="/" className="flex items-center gap-2">
+                    <Link to="/dashboard" className="flex items-center gap-2">
                         <span className="text-xl font-bold font-mono neon-text">{'<SR/>'}</span>
                         <span className="text-gray-400 text-sm">Admin</span>
                     </Link>
@@ -238,6 +239,7 @@ export default function AdminDashboard() {
                         <Route path="certifications" element={<ManageCertifications />} />
                         <Route path="events" element={<ManageEvents />} />
                         <Route path="messages" element={<Messages />} />
+                        <Route path="*" element={<Navigate to="/dashboard" replace />} />
                     </Routes>
                 </div>
             </main>
