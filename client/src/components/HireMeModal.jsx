@@ -49,7 +49,8 @@ export default function HireMeModal() {
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={() => setIsOpen(true)}
-                    className="fixed bottom-6 left-6 z-40 cyber-btn-solid bg-neon-purple text-white shadow-[0_0_15px_rgba(189,0,255,0.4)] flex items-center gap-2 px-4 py-3 rounded-full"
+                    aria-label="Hire me"
+                    className="fixed bottom-24 left-6 z-40 cyber-btn-solid bg-neon-purple text-white shadow-[0_0_15px_rgba(189,0,255,0.4)] flex items-center gap-2 px-4 py-3 rounded-full"
                 >
                     <FaBriefcase className="text-xl" />
                     <span className="hidden md:inline font-bold">Hire Me</span>
@@ -68,6 +69,7 @@ export default function HireMeModal() {
                         >
                             <button
                                 onClick={() => setIsOpen(false)}
+                                aria-label="Close"
                                 className="absolute top-4 right-4 text-gray-400 hover:text-neon-red transition-colors"
                             >
                                 <FaTimes className="text-xl" />
@@ -92,18 +94,18 @@ export default function HireMeModal() {
                                 <form onSubmit={handleSubmit} className="space-y-4">
                                     <div className="grid grid-cols-2 gap-4">
                                         <div>
-                                            <label className="block text-xs font-mono text-neon-purple mb-1">NAME</label>
-                                            <input required name="name" type="text" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors" />
+                                            <label className="block text-xs font-mono text-neon-purple mb-1" htmlFor="hire-name">NAME</label>
+                                            <input required id="hire-name" name="name" type="text" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors" />
                                         </div>
                                         <div>
-                                            <label className="block text-xs font-mono text-neon-purple mb-1">EMAIL</label>
-                                            <input required name="email" type="email" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors" />
+                                            <label className="block text-xs font-mono text-neon-purple mb-1" htmlFor="hire-email">EMAIL</label>
+                                            <input required id="hire-email" name="email" type="email" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors" />
                                         </div>
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-mono text-neon-purple mb-1">PROJECT SCOPE</label>
-                                        <select required name="scope" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors appearance-none">
+                                        <label className="block text-xs font-mono text-neon-purple mb-1" htmlFor="hire-scope">PROJECT SCOPE</label>
+                                        <select required id="hire-scope" name="scope" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors appearance-none">
                                             <option value="">Select scope...</option>
                                             <option value="Web App Pentest">Web App Penetration Testing</option>
                                             <option value="Network Vulnerability Assessment">Network Vulnerability Assessment</option>
@@ -114,8 +116,8 @@ export default function HireMeModal() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-mono text-neon-purple mb-1">ESTIMATED BUDGET</label>
-                                        <select required name="budget" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors appearance-none">
+                                        <label className="block text-xs font-mono text-neon-purple mb-1" htmlFor="hire-budget">ESTIMATED BUDGET</label>
+                                        <select required id="hire-budget" name="budget" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors appearance-none">
                                             <option value="">Select budget range...</option>
                                             <option value="<$500">&lt; $500</option>
                                             <option value="$500-$2000">$500 - $2,000</option>
@@ -125,8 +127,8 @@ export default function HireMeModal() {
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-mono text-neon-purple mb-1">PROJECT DETAILS</label>
-                                        <textarea required name="details" rows="4" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors custom-scrollbar" placeholder="Briefly describe your systems, requirements, and timeline..."></textarea>
+                                        <label className="block text-xs font-mono text-neon-purple mb-1" htmlFor="hire-details">PROJECT DETAILS</label>
+                                        <textarea required id="hire-details" name="details" rows="4" className="w-full bg-cyber-black/50 border border-cyber-border rounded px-3 py-2 text-white focus:border-neon-purple outline-none transition-colors custom-scrollbar" placeholder="Briefly describe your systems, requirements, and timeline..."></textarea>
                                     </div>
 
                                     {status.error && <p className="text-neon-red text-sm font-mono">{status.error}</p>}

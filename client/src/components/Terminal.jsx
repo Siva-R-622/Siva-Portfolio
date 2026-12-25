@@ -1,35 +1,45 @@
 import { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { settingsAPI } from '../utils/api';
+import { settingsAPI, skillsAPI } from '../utils/api';
+import { groupSkills } from '../utils/skills';
+import { DEFAULT_SOCIALS } from '../utils/defaults';
 
+const socialOutput = (s) => {
+    const short = (url) => url.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    return [
+        s.showEmail !== false && s.email && `📧 ${s.email}`,
+        s.linkedin && `🔗 ${short(s.linkedin)}`,
+        s.tryhackme && `🎯 ${short(s.tryhackme)}`,
+        s.showLocation !== false && s.location && `📍 ${s.location}`,
+    ].filter(Boolean).join('\n');
+};
+
+// Everything here comes from the admin panel, so the terminal always matches the
+// rest of the site.
 const commands = {
-    whoami: {
-        output: 'Siva R — Cybersecurity Enthusiast | Ethical Hacker | Blue Team',
+    whoami: ({ hero }) => [hero?.name || 'Siva R', (hero?.titles || []).slice(0, 3).join(' | ')].filter(Boolean).join(' — '),
+    skills: ({ skills }) => {
+        const groups = Object.entries(groupSkills(skills || []));
+        if (!groups.length) return 'Skills are not available right now.';
+        const width = Math.max(...groups.map(([name]) => name.length)) + 2;
+        return groups.map(([name, items], i) => {
+            const branch = groups.length === 1 ? '─' : i === 0 ? '┌' : i === groups.length - 1 ? '└' : '├';
+            return `${branch}─ ${`${name} `.padEnd(width, '─')} ${items.join(', ')}`;
+        }).join('\n');
     },
-    skills: {
-        output: `┌─ Programming ─────── Python, SQL, Bash, MATLAB
-├─ Operating Systems ─ Windows, Linux
-├─ Cyber Tools ─────── Kali Linux, Nmap, Metasploit
-└─ Security ─────────── Networking, Malware Analysis, Log Analysis, Wazuh (SIEM)`,
+    status: ({ about }) => {
+        const study = about?.education?.[0];
+        const place = study && [study.degree, study.school].filter(Boolean).join(' @ ');
+        return `🟢 Learning & building in cybersecurity${place ? ` — ${place}` : ''}`;
     },
-    status: {
-        output: '🟢 Learning & Building in Cybersecurity — MSc Cyber Security @ Bharathiar University',
-    },
-    help: {
-        output: `Available commands:
-  whoami   — Display identity
+    social: ({ socials }) => socialOutput(socials || DEFAULT_SOCIALS),
+    help: () => `Available commands:
+  whoami   — Who I am
   skills   — List technical skills
-  status   — Current status
+  status   — What I am doing now
   social   — Social links
   clear    — Clear terminal
   help     — Show this help`,
-    },
-    social: {
-        output: `📧 shivar6277@gmail.com
-🔗 linkedin.com/in/sivarr31
-🎯 tryhackme.com/p/rsshiva403
-📍 Tenkasi, Tamil Nadu, India`,
-    },
 };
 
 const fileSystem = {
@@ -79,6 +89,8 @@ export default function Terminal() {
     const [currentDir, setCurrentDir] = useState('~');
     const [advancedEnabled, setAdvancedEnabled] = useState(false);
     const [matrixMode, setMatrixMode] = useState(false);
+    // A ref, because the auto-typed demo keeps using the first render's functions
+    const profile = useRef({});
     const termRef = useRef(null);
     const inputRef = useRef(null);
 
@@ -86,6 +98,11 @@ export default function Terminal() {
         settingsAPI.get('feature_flags').then(res => {
             if (res.data?.showAdvancedTerminal) setAdvancedEnabled(true);
         }).catch(console.error);
+        const fill = (key, promise) => promise.then((res) => { profile.current[key] = res.data; }).catch(console.error);
+        fill('hero', settingsAPI.get('hero_content'));
+        fill('about', settingsAPI.get('about_content'));
+        fill('socials', settingsAPI.get('social_links'));
+        fill('skills', skillsAPI.getAll());
     }, []);
 
     // Auto-type demo on mount
@@ -165,8 +182,8 @@ export default function Terminal() {
             return;
         }
 
-        if (commands[baseCmd]) {
-            let output = commands[baseCmd].output;
+        if (Object.hasOwn(commands, baseCmd)) {
+            let output = commands[baseCmd](profile.current);
             if (baseCmd === 'help' && advancedEnabled) {
                 output += '\n  ls       — List directory contents\n  cd       — Change directory\n  cat      — Read file contents';
             }
@@ -311,7 +328,7 @@ export default function Terminal() {
                             value={input}
                             onChange={(e) => setInput(e.target.value)}
                             className={`flex-1 bg-transparent outline-none font-mono text-sm caret-neon-green ml-1 ${matrixMode ? "text-[#00ff00]" : "text-gray-200"}`}
-                            autoFocus
+                            aria-label="Terminal command"
                             spellCheck="false"
                             autoComplete="off"
                         />

@@ -1,10 +1,12 @@
 import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { FaShieldAlt, FaQrcode, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
+import { FaQrcode, FaCheckCircle, FaExclamationTriangle } from 'react-icons/fa';
 import { QRCodeSVG } from 'qrcode.react';
 import { authAPI } from '../utils/api';
+import { Button, Card, PageHeader, useAdminUI } from './ui';
 
 export default function ManageSecurity() {
+    const { confirm } = useAdminUI();
     const [status, setStatus] = useState('loading'); // 'loading', 'disabled', 'enrolling', 'enabled'
     const [factors, setFactors] = useState([]);
     const [enrollData, setEnrollData] = useState(null);
@@ -53,7 +55,7 @@ export default function ManageSecurity() {
             // Then verify the user's 6-digit code against the challenge ID
             await authAPI.mfaVerify(enrollData.id, challengeRes.data.id, verifyCode);
 
-            setSuccess('Two-Factor Authentication successfully enabled!');
+            setSuccess('Two-step login is on.');
             setVerifyCode('');
             setEnrollData(null);
             checkStatus(); // will switch back to 'enabled'
@@ -63,7 +65,7 @@ export default function ManageSecurity() {
     };
 
     const handleDisable = async () => {
-        if (!window.confirm("Are you sure you want to disable 2FA? This will reduce the security of your admin panel.")) return;
+        if (!await confirm({ title: 'Turn off two-step login?', message: 'Anyone who learns your password will be able to log in.', confirmLabel: 'Turn off' })) return;
 
         setError('');
         setSuccess('');
@@ -72,7 +74,7 @@ export default function ManageSecurity() {
             for (const factor of factors) {
                 await authAPI.mfaUnenroll(factor.id);
             }
-            setSuccess('Two-Factor Authentication disabled.');
+            setSuccess('Two-step login is off.');
             checkStatus();
         } catch (err) {
             setError(err.message || 'Failed to disable 2FA.');
@@ -81,17 +83,7 @@ export default function ManageSecurity() {
 
     return (
         <div className="space-y-6">
-            <div className="flex justify-between items-center bg-cyber-dark/50 p-6 rounded-xl border border-cyber-border/30">
-                <div>
-                    <h1 className="text-3xl font-bold text-white mb-2 flex items-center gap-3">
-                        <FaShieldAlt className="text-neon-blue" />
-                        Admin Security
-                    </h1>
-                    <p className="text-gray-400 font-mono text-sm max-w-xl">
-                        Manage Two-Factor Authentication (2FA) via Authenticator Apps (TOTP) to secure your portfolio.
-                    </p>
-                </div>
-            </div>
+            <PageHeader title="Two-step login" description="Adds a 6-digit code from your phone when you log in, so a stolen password is not enough. Each admin sets up their own." />
 
             {error && (
                 <div className="bg-neon-red/10 border border-neon-red/30 text-neon-red p-4 rounded-lg font-mono text-sm">
@@ -104,23 +96,21 @@ export default function ManageSecurity() {
                 </div>
             )}
 
-            <div className="cyber-card">
-                <h2 className="text-xl font-bold text-neon-blue mb-4 border-b border-cyber-border/50 pb-2">Multi-Factor Authentication</h2>
-
-                {status === 'loading' && <p className="text-gray-500 font-mono animate-pulse">Checking security status...</p>}
+            <Card>
+                {status === 'loading' && <p className="text-gray-400 font-mono animate-pulse">Checking security status...</p>}
 
                 {status === 'enabled' && (
                     <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
                         <div className="flex items-center gap-3 p-4 bg-neon-green/5 border border-neon-green/20 rounded-lg">
                             <FaCheckCircle className="text-neon-green text-2xl" />
                             <div>
-                                <h3 className="text-white font-bold">2FA is currently ACTIVE</h3>
-                                <p className="text-gray-400 text-sm">Your admin account is protected by an Authenticator App.</p>
+                                <h3 className="text-white font-bold">Two-step login is on</h3>
+                                <p className="text-gray-400 text-sm">Your account asks for a code from your authenticator app.</p>
                             </div>
                         </div>
-                        <button onClick={handleDisable} className="cyber-btn-solid !bg-neon-red/20 !text-neon-red !border-neon-red/50 hover:!bg-neon-red/30">
-                            Disable 2FA
-                        </button>
+                        <Button variant="danger" onClick={handleDisable}>
+                            Turn off two-step login
+                        </Button>
                     </motion.div>
                 )}
 
@@ -129,22 +119,22 @@ export default function ManageSecurity() {
                         <div className="flex items-center gap-3 p-4 bg-yellow-500/5 border border-yellow-500/20 rounded-lg">
                             <FaExclamationTriangle className="text-yellow-500 text-2xl" />
                             <div>
-                                <h3 className="text-white font-bold">2FA is NOT ACTIVE</h3>
-                                <p className="text-gray-400 text-sm">Enable Two-Factor Authentication to drastically increase admin security.</p>
+                                <h3 className="text-white font-bold">Two-step login is off</h3>
+                                <p className="text-gray-400 text-sm">You need an authenticator app on your phone, such as Google Authenticator. Setup takes about a minute.</p>
                             </div>
                         </div>
-                        <button onClick={handleEnroll} className="cyber-btn-solid flex items-center gap-2">
-                            <FaQrcode /> Setup Authenticator App
-                        </button>
+                        <Button onClick={handleEnroll}>
+                            <FaQrcode /> Set it up
+                        </Button>
                     </motion.div>
                 )}
 
                 {status === 'enrolling' && enrollData && (
                     <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="space-y-6">
                         <div className="p-6 bg-cyber-dark/80 rounded-xl border border-cyber-border text-center flex flex-col items-center">
-                            <h3 className="text-white font-bold mb-4">Step 1: Scan QR Code</h3>
+                            <h3 className="text-white font-bold mb-4">1. Scan this code</h3>
                             <p className="text-gray-400 text-sm mb-6 max-w-sm">
-                                Open Google Authenticator, Authy, or your preferred TOTP app and scan this QR code.
+                                Open Google Authenticator, Authy, or your another authenticator app and scan this QR code.
                             </p>
 
                             <div className="bg-white p-4 rounded-xl inline-block mb-6">
@@ -155,8 +145,8 @@ export default function ManageSecurity() {
                             </div>
 
                             <div className="w-full max-w-sm text-left">
-                                <h3 className="text-white font-bold mb-2 text-center">Step 2: Verify Setup</h3>
-                                <label className="block text-gray-400 text-sm mb-1 font-mono text-center">Enter 6-digit code generated by the app:</label>
+                                <h3 className="text-white font-bold mb-2 text-center">2. Enter the code</h3>
+                                <label className="block text-gray-400 text-sm mb-1 font-mono text-center">The 6-digit code shown in the app</label>
                                 <input
                                     type="text"
                                     maxLength="6"
@@ -166,25 +156,25 @@ export default function ManageSecurity() {
                                     placeholder="000000"
                                 />
                                 <div className="flex gap-4">
-                                    <button
+                                    <Button
+                                        variant="ghost"
                                         onClick={() => { setStatus('disabled'); setEnrollData(null); }}
-                                        className="w-1/3 cyber-btn hover:text-white"
                                     >
                                         Cancel
-                                    </button>
-                                    <button
+                                    </Button>
+                                    <Button
+                                        className="flex-1"
                                         onClick={handleVerify}
                                         disabled={verifyCode.length !== 6}
-                                        className="w-2/3 cyber-btn-solid disabled:opacity-50"
                                     >
-                                        Verify & Enable 2FA
-                                    </button>
+                                        Turn on two-step login
+                                    </Button>
                                 </div>
                             </div>
                         </div>
                     </motion.div>
                 )}
-            </div>
+            </Card>
         </div>
     );
 }

@@ -22,6 +22,7 @@ export default function Navbar() {
     const [activeSection, setActiveSection] = useState('home');
     const [showSecurityLab, setShowSecurityLab] = useState(true);
     const [showEvents, setShowEvents] = useState(true);
+    const [showBlog, setShowBlog] = useState(true);
     const [layout, setLayout] = useState([]);
     const location = useLocation();
     const navigate = useNavigate();
@@ -47,6 +48,10 @@ export default function Navbar() {
                 if (res.data.showSecurityLab === false) setShowSecurityLab(false);
                 if (res.data.showEventsSection === false) setShowEvents(false);
             }
+        }).catch(() => { });
+
+        settingsAPI.get('showBlogSection').then(res => {
+            if (res.data === false) setShowBlog(false);
         }).catch(() => { });
 
         const handleScroll = () => {
@@ -105,6 +110,7 @@ export default function Navbar() {
         layout.forEach(section => {
             if (!section.active) return;
             if (section.id === 'Events' && !showEvents) return;
+            if (section.id === 'Blog' && !showBlog) return;
 
             const sectionName = section.id === 'Hero' ? 'Home' : section.id;
             const matchingLink = navLinks.find(l => l.name === sectionName);
@@ -113,6 +119,7 @@ export default function Navbar() {
     } else {
         navLinks.filter(l => !l.isPage).forEach(l => {
             if (l.name === 'Events' && !showEvents) return;
+            if (l.name === 'Blog' && !showBlog) return;
             renderedLinks.push(l);
         });
     }
@@ -162,6 +169,8 @@ export default function Navbar() {
                 <button
                     className="md:hidden text-neon-green text-2xl"
                     onClick={() => setMobileOpen(!mobileOpen)}
+                    aria-label={mobileOpen ? 'Close menu' : 'Open menu'}
+                    aria-expanded={mobileOpen}
                 >
                     {mobileOpen ? <HiX /> : <HiMenu />}
                 </button>

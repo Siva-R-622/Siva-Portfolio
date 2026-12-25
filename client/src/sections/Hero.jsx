@@ -4,7 +4,9 @@ import { FaChevronDown, FaLinkedin, FaGithub } from 'react-icons/fa';
 import { SiTryhackme } from 'react-icons/si';
 import { HiMail } from 'react-icons/hi';
 import { settingsAPI } from '../utils/api';
-import CyberGlobe from '../components/CyberGlobe';
+import { DEFAULT_SOCIALS } from '../utils/defaults';
+
+const CyberGlobe = React.lazy(() => import('../components/CyberGlobe'));
 
 const defaultHero = {
     name: 'Siva R',
@@ -12,18 +14,11 @@ const defaultHero = {
     description: 'Aspiring Ethical Hacker and Blue Team professional focused on vulnerability assessment, threat detection, and responsible cybersecurity practices.',
 };
 
-const defaultSocials = {
-    email: 'shivar6277@gmail.com',
-    github: 'https://github.com/Siva-R-Git33',
-    linkedin: 'https://linkedin.com/in/sivarr31',
-    tryhackme: 'https://tryhackme.com/p/rsshiva403'
-};
-
 export default function Hero() {
-    const [hero, setHero] = useState(defaultHero);
-    const [socials, setSocials] = useState(defaultSocials);
+    const [hero, setHero] = useState(() => settingsAPI.peek('hero_content') || defaultHero);
+    const [socials, setSocials] = useState(() => settingsAPI.peek('social_links') || DEFAULT_SOCIALS);
     const [activeResumeUrl, setActiveResumeUrl] = useState('');
-    const [heroProfile, setHeroProfile] = useState({ enabled: false, url: '', position: 'left' });
+    const [heroProfile, setHeroProfile] = useState(() => settingsAPI.peek('hero_profile') || { enabled: false, url: '', position: 'left' });
     const [trackingEnabled, setTrackingEnabled] = useState(false);
 
     const [roleIndex, setRoleIndex] = useState(0);
@@ -98,7 +93,7 @@ export default function Hero() {
         { icon: FaGithub, href: socials.github, label: 'GitHub' },
         { icon: FaLinkedin, href: socials.linkedin, label: 'LinkedIn' },
         { icon: SiTryhackme, href: socials.tryhackme, label: 'TryHackMe' },
-        { icon: HiMail, href: `mailto:${socials.email}`, label: 'Email' },
+        { icon: HiMail, href: socials.email ? `mailto:${socials.email}` : null, label: 'Email' },
     ].filter(s => s.href);
 
     return (
@@ -106,7 +101,9 @@ export default function Hero() {
 
             {/* 3D Background Canvas */}
             <div className="absolute inset-0 z-0">
-                <CyberGlobe />
+                <Suspense fallback={null}>
+                    <CyberGlobe />
+                </Suspense>
             </div>
 
             {/* Gradient orbs (placed behind content but over the 3D globe for lighting effects) */}
@@ -207,12 +204,13 @@ export default function Hero() {
                                 <motion.a
                                     key={social.label}
                                     href={social.href}
+                                    aria-label={social.label}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="text-gray-500 hover:text-neon-green text-xl transition-all duration-300"
                                     whileHover={{ scale: 1.2, y: -3 }}
                                 >
-                                    <social.icon />
+                                    <social.icon aria-hidden="true" />
                                 </motion.a>
                             ))}
                         </motion.div>

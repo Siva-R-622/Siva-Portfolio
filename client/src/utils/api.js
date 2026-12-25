@@ -1,5 +1,5 @@
 import { supabase } from './supabase';
-import { SITE_URL } from './site';
+import { SITE_URL, isAdminHost } from './site';
 
 // The Supabase client stores and refreshes the admin session itself,
 // so admin calls use the same client as public ones.
@@ -12,6 +12,14 @@ const handleResponse = async (promise) => {
         throw new Error(error.message);
     }
     return { data };
+};
+
+// For edits and deletes. The access rules filter out rows a login may not change
+// without raising an error, so "no rows changed" has to be treated as a failure.
+const handleWrite = async (promise) => {
+    const res = await handleResponse(promise);
+    if (!res.data?.length) throw new Error('Nothing was changed: permission denied, or the item no longer exists.');
+    return res;
 };
 
 export const authAPI = {
@@ -131,9 +139,9 @@ export const projectsAPI = {
             featured: data.featured,
             published: data.published
         };
-        return handleResponse(withAuth().from('projects').update(payload).eq('id', id).select());
+        return handleWrite(withAuth().from('projects').update(payload).eq('id', id).select());
     },
-    delete: (id) => handleResponse(withAuth().from('projects').delete().eq('id', id)),
+    delete: (id) => handleWrite(withAuth().from('projects').delete().eq('id', id).select('id')),
 };
 
 export const blogsAPI = {
@@ -175,29 +183,29 @@ export const blogsAPI = {
             cover_image: data.coverImage,
             published: data.published
         };
-        return handleResponse(withAuth().from('blogs').update(payload).eq('id', id).select());
+        return handleWrite(withAuth().from('blogs').update(payload).eq('id', id).select());
     },
-    delete: (id) => handleResponse(withAuth().from('blogs').delete().eq('id', id)),
+    delete: (id) => handleWrite(withAuth().from('blogs').delete().eq('id', id).select('id')),
 };
 
 export const skillsAPI = {
     getAll: () => handleResponse(supabase.from('skills').select('*').order('created_at', { ascending: false })),
     create: (data) => handleResponse(withAuth().from('skills').insert([data]).select()),
-    update: (id, data) => handleResponse(withAuth().from('skills').update(data).eq('id', id).select()),
-    delete: (id) => handleResponse(withAuth().from('skills').delete().eq('id', id)),
-    renameCategory: (oldName, newName) => handleResponse(withAuth().from('skills').update({ category: newName }).eq('category', oldName).select()),
+    update: (id, data) => handleWrite(withAuth().from('skills').update(data).eq('id', id).select()),
+    delete: (id) => handleWrite(withAuth().from('skills').delete().eq('id', id).select('id')),
+    renameCategory: (oldName, newName) => handleWrite(withAuth().from('skills').update({ category: newName }).eq('category', oldName).select()),
 };
 
 export const certificationsAPI = {
     getAll: () => handleResponse(supabase.from('certifications').select('*').order('order_index', { ascending: true })),
     create: (data) => handleResponse(withAuth().from('certifications').insert([data]).select()),
-    update: (id, data) => handleResponse(withAuth().from('certifications').update(data).eq('id', id).select()),
-    delete: (id) => handleResponse(withAuth().from('certifications').delete().eq('id', id)),
+    update: (id, data) => handleWrite(withAuth().from('certifications').update(data).eq('id', id).select()),
+    delete: (id) => handleWrite(withAuth().from('certifications').delete().eq('id', id).select('id')),
     updateOrder: async (orderedIds) => {
         // Supabase bulk updates can be tricky from the client. 
         // We'll map over each ID and send an update request.
         const promises = orderedIds.map((id, index) =>
-            withAuth().from('certifications').update({ order_index: index }).eq('id', id)
+            handleWrite(withAuth().from('certifications').update({ order_index: index }).eq('id', id).select('id'))
         );
         await Promise.all(promises);
         return { data: 'success' };
@@ -207,15 +215,42 @@ export const certificationsAPI = {
 export const eventsAPI = {
     getAll: () => handleResponse(supabase.from('events').select('*').order('date', { ascending: false })),
     create: (data) => handleResponse(withAuth().from('events').insert([data]).select()),
-    update: (id, data) => handleResponse(withAuth().from('events').update(data).eq('id', id).select()),
-    delete: (id) => handleResponse(withAuth().from('events').delete().eq('id', id)),
+    update: (id, data) => handleWrite(withAuth().from('events').update(data).eq('id', id).select()),
+    delete: (id) => handleWrite(withAuth().from('events').delete().eq('id', id).select('id')),
+};
+
+// Email notification for new messages
+const sendContactEmail = async ({ name, email, message }) => {
+    const response = await fetch('https://api.web3forms.com/submit', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify({
+            access_key: '858d4dd1-d07f-4cee-9b41-8cac8e6dfa47',
+            name,
+            email,
+            message: `${message}\n\n--- Sent locally at: ${new Date().toLocaleString()} ---`,
+        }),
+        signal: AbortSignal.timeout(10000),
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.success) throw new Error('Email notification was not accepted');
 };
 
 export const contactAPI = {
+    // Saves the message and emails it. One failing does not stop the other;
+    // it only throws if the message got through neither way.
+    submitForm: async (data) => {
+        const results = await Promise.allSettled([contactAPI.send(data), sendContactEmail(data)]);
+        const failed = results.filter((r) => r.status === 'rejected');
+        failed.forEach((r) => console.error('Contact form:', r.reason));
+        if (failed.length === results.length) {
+            throw new Error('Your message could not be sent. Please try again or email me directly.');
+        }
+    },
     send: (data) => handleResponse(supabase.from('contact_messages').insert([data])),
     getAll: () => handleResponse(withAuth().from('contact_messages').select('*').order('created_at', { ascending: false })),
-    markRead: (id) => handleResponse(withAuth().from('contact_messages').update({ read: true }).eq('id', id).select()),
-    delete: (id) => handleResponse(withAuth().from('contact_messages').delete().eq('id', id)),
+    markRead: (id, read = true) => handleWrite(withAuth().from('contact_messages').update({ read }).eq('id', id).select()),
+    delete: (id) => handleWrite(withAuth().from('contact_messages').delete().eq('id', id).select('id')),
 };
 
 export const githubAPI = {
@@ -228,8 +263,34 @@ export const githubAPI = {
     },
 };
 
+// The public site reads all settings in one request and shares the result.
+let settingsPromise = null;
+let loadedSettings = null;
+const loadPublicSettings = () => {
+    if (!settingsPromise) {
+        settingsPromise = handleResponse(supabase.from('settings').select('key, value'))
+            .then(({ data }) => {
+                loadedSettings = new Map(data.map((row) => [row.key, row.value]));
+                return loadedSettings;
+            })
+            .catch((err) => {
+                settingsPromise = null; // let the next call try again
+                throw err;
+            });
+    }
+    return settingsPromise;
+};
+
 export const settingsAPI = {
+    preload: loadPublicSettings,
+    // The value if it has already loaded, for use as a component's starting state
+    peek: (key) => loadedSettings?.get(key),
     get: async (key) => {
+        if (!isAdminHost) {
+            const settings = await loadPublicSettings();
+            return { data: settings.get(key) ?? null };
+        }
+        // The admin panel always reads the latest value
         const { data, error } = await supabase.from('settings').select('value').eq('key', key).single();
         if (error) {
             if (error.code === 'PGRST116') {

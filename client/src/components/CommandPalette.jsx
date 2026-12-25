@@ -1,9 +1,17 @@
 import React, { useState, useEffect } from 'react';
 import { Command } from 'cmdk';
 import { FaHome, FaBriefcase, FaCode, FaCertificate, FaCalendarAlt, FaPenNib, FaEnvelope, FaShieldAlt, FaTerminal } from 'react-icons/fa';
+import { settingsAPI } from '../utils/api';
 
 export default function CommandPalette() {
     const [open, setOpen] = useState(false);
+    const [showEvents, setShowEvents] = useState(true);
+    const [showBlog, setShowBlog] = useState(true);
+
+    useEffect(() => {
+        settingsAPI.get('feature_flags').then((res) => setShowEvents(res.data?.showEventsSection !== false)).catch(() => { });
+        settingsAPI.get('showBlogSection').then((res) => setShowBlog(res.data !== false)).catch(() => { });
+    }, []);
 
     // Toggle the menu when ⌘K or CTRL+K is pressed
     useEffect(() => {
@@ -62,12 +70,12 @@ export default function CommandPalette() {
                             <Command.Item cmdk-item="" onSelect={() => navigateTo('#certifications')}>
                                 <FaCertificate /> Certifications
                             </Command.Item>
-                            <Command.Item cmdk-item="" onSelect={() => navigateTo('#events')}>
+                            {showEvents && <Command.Item cmdk-item="" onSelect={() => navigateTo('#events')}>
                                 <FaCalendarAlt /> Events
-                            </Command.Item>
-                            <Command.Item cmdk-item="" onSelect={() => navigateTo('#blog')}>
+                            </Command.Item>}
+                            {showBlog && <Command.Item cmdk-item="" onSelect={() => navigateTo('#blog')}>
                                 <FaPenNib /> Blog
-                            </Command.Item>
+                            </Command.Item>}
                             <Command.Item cmdk-item="" onSelect={() => navigateTo('#contact')}>
                                 <FaEnvelope /> Contact
                             </Command.Item>

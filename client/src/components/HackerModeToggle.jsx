@@ -42,6 +42,7 @@ export default function HackerModeToggle() {
                     : 'bg-cyber-dark border-cyber-border text-gray-400 hover:text-neon-green hover:border-neon-green'
                 }`}
             title="Toggle Hacker Mode"
+            aria-label="Toggle hacker mode"
         >
             <FaTerminal className="text-xl" />
         </motion.button>

@@ -2,7 +2,10 @@ import { useState, useEffect, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { FaChartLine, FaDownload, FaHistory, FaCalendar } from 'react-icons/fa';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
+import { Link } from 'react-router-dom';
 import { supabase, settingsAPI } from '../utils/api';
+import { EmptyState, PageHeader, buttonClass } from './ui';
+import { formatDateTime } from './helpers';
 
 export default function ManageAnalytics() {
     const [analyticsEnabled, setAnalyticsEnabled] = useState(false);
@@ -71,11 +74,12 @@ export default function ManageAnalytics() {
 
     if (!analyticsEnabled) {
         return (
-            <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="flex flex-col items-center justify-center h-64 text-center">
-                <FaChartLine className="text-6xl text-gray-600 mb-4" />
-                <h2 className="text-2xl font-bold text-gray-400 mb-2">Analytics Disabled</h2>
-                <p className="text-gray-500">Enable "Pro Analytics &amp; Resume Tracking" in the Feature Flags section to start collecting data.</p>
-            </motion.div>
+            <>
+                <PageHeader title="Resume downloads" />
+                <EmptyState title="Counting is switched off" message='Turn on "Count resume downloads" to start collecting numbers.'>
+                    <Link to="/features" className={buttonClass()}>Go to Sections & features</Link>
+                </EmptyState>
+            </>
         );
     }
 
@@ -105,34 +109,32 @@ export default function ManageAnalytics() {
             animate={{ opacity: 1, y: 0 }}
             className="space-y-6"
         >
-            <h1 className="text-3xl font-bold text-white font-mono flex items-center gap-3 mb-6">
-                <span className="text-neon-blue">&gt;</span> Site Analytics
-            </h1>
+            <PageHeader title="Resume downloads" description="How often visitors downloaded your resume. Counts the latest 50 downloads." />
 
             {/* Top Stats Cards */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-                <div className="cyber-card flex items-center gap-6">
+                <div className="bg-[#11161d] border border-[#28303b] rounded-xl p-5 flex items-center gap-6">
                     <div className="w-16 h-16 rounded-full bg-neon-green/10 flex items-center justify-center">
                         <FaDownload className="text-2xl text-neon-green" />
                     </div>
                     <div>
-                        <p className="text-gray-400 font-mono text-sm">TOTAL RESUME DOWNLOADS</p>
+                        <p className="text-gray-400 font-mono text-sm">Total downloads</p>
                         <h3 className="text-4xl font-black text-white">{totalDownloads}</h3>
                     </div>
                 </div>
-                <div className="cyber-card flex items-center gap-6">
+                <div className="bg-[#11161d] border border-[#28303b] rounded-xl p-5 flex items-center gap-6">
                     <div className="w-16 h-16 rounded-full bg-neon-blue/10 flex items-center justify-center">
                         <FaHistory className="text-2xl text-neon-blue" />
                     </div>
                     <div>
-                        <p className="text-gray-400 font-mono text-sm">DOWNLOADS THIS WEEK</p>
+                        <p className="text-gray-400 font-mono text-sm">Last 7 days</p>
                         <h3 className="text-4xl font-black text-white">{downloadsThisWeek}</h3>
                     </div>
                 </div>
             </div>
 
             {/* Downloads Over Time Chart */}
-            <div className="cyber-card">
+            <div className="bg-[#11161d] border border-[#28303b] rounded-xl p-5">
                 <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
                     <FaChartLine className="text-neon-green" /> Downloads (Last 14 Days)
                 </h3>
@@ -163,41 +165,18 @@ export default function ManageAnalytics() {
             </div>
 
             {/* Detailed Log Table */}
-            <div className="cyber-card overflow-hidden">
+            <div className="bg-[#11161d] border border-[#28303b] rounded-xl p-5 overflow-hidden">
                 <h3 className="text-xl font-bold text-white mb-6 flex items-center gap-2">
                     <FaCalendar className="text-neon-blue" /> Recent Downloads
                 </h3>
 
                 {logs.length === 0 ? (
-                    <p className="text-gray-400 text-center py-8">No analytic logs recorded yet.</p>
+                    <p className="text-gray-400 text-center py-8">No downloads yet.</p>
                 ) : (
                     <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                            <thead>
-                                <tr>
-                                    <th className="py-3 px-4 bg-cyber-black/50 border-b border-cyber-border text-neon-blue font-mono text-sm font-normal">EVENT TYPE</th>
-                                    <th className="py-3 px-4 bg-cyber-black/50 border-b border-cyber-border text-neon-blue font-mono text-sm font-normal">TIMESTAMP</th>
-                                    <th className="py-3 px-4 bg-cyber-black/50 border-b border-cyber-border text-neon-blue font-mono text-sm font-normal">DETAILS</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {logs.map((log) => (
-                                    <tr key={log.id} className="border-b border-cyber-border/50 hover:bg-cyber-gray/30 transition-colors">
-                                        <td className="py-3 px-4">
-                                            <span className="px-2 py-1 rounded bg-neon-green/10 text-neon-green text-xs font-mono">
-                                                {log.event_type}
-                                            </span>
-                                        </td>
-                                        <td className="py-3 px-4 text-gray-300 text-sm">
-                                            {new Date(log.created_at).toLocaleString()}
-                                        </td>
-                                        <td className="py-3 px-4 text-gray-400 text-xs font-mono truncate max-w-xs">
-                                            {JSON.stringify(log.details)}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                        <ul className="divide-y divide-[#28303b] text-sm text-gray-300">
+                            {logs.map((log) => <li key={log.id} className="py-2">{formatDateTime(log.created_at)}</li>)}
+                        </ul>
                     </div>
                 )}
             </div>

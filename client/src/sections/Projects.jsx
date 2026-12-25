@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaGithub, FaExternalLinkAlt, FaStar, FaCodeBranch } from 'react-icons/fa';
 import { projectsAPI, githubAPI } from '../utils/api';
-import MarkdownRenderer from '../components/MarkdownRenderer';
+
+const MarkdownRenderer = lazy(() => import('../components/MarkdownRenderer'));
 
 const featuredFallback = {
     title: 'Offline Signature Verification System',
@@ -134,13 +135,13 @@ export default function Projects() {
                                         </h4>
                                         <div className="flex gap-2">
                                             {project.githubLink && (
-                                                <a href={project.githubLink} target="_blank" rel="noopener noreferrer"
+                                                <a href={project.githubLink} aria-label={`${project.title}: source code on GitHub`} target="_blank" rel="noopener noreferrer"
                                                     className="text-gray-500 hover:text-neon-green transition-colors">
                                                     <FaGithub />
                                                 </a>
                                             )}
                                             {project.liveLink && (
-                                                <a href={project.liveLink} target="_blank" rel="noopener noreferrer"
+                                                <a href={project.liveLink} aria-label={`${project.title}: live site`} target="_blank" rel="noopener noreferrer"
                                                     className="text-gray-500 hover:text-neon-blue transition-colors">
                                                     <FaExternalLinkAlt className="text-sm" />
                                                 </a>
@@ -148,7 +149,7 @@ export default function Projects() {
                                         </div>
                                     </div>
                                     <div className="text-gray-400 text-sm mb-4 leading-relaxed">
-                                        <MarkdownRenderer content={project.description} />
+                                        <Suspense fallback={null}><MarkdownRenderer content={project.description} /></Suspense>
                                     </div>
                                     <div className="flex flex-wrap gap-2">
                                         {project.techStack?.map((tech) => (

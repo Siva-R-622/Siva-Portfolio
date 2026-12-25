@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import Hero from '../sections/Hero';
 import About from '../sections/About';
 import Skills from '../sections/Skills';
@@ -59,6 +60,14 @@ export default function Home() {
             }
         }).catch(() => { });
     }, []);
+
+    // Links such as /#about from other pages: scroll once the sections exist
+    const { hash } = useLocation();
+    useEffect(() => {
+        if (loading || !hash) return;
+        const timer = setTimeout(() => document.getElementById(hash.slice(1))?.scrollIntoView(), 100);
+        return () => clearTimeout(timer);
+    }, [loading, hash]);
 
     // Filter layout based on active explicitly, and feature flags implicitly
     const activeLayout = layout.filter(section => {

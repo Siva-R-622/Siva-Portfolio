@@ -1,307 +1,136 @@
-import { useEffect, useState, useRef } from 'react';
-import { motion, AnimatePresence, Reorder } from 'framer-motion';
-import { FaPlus, FaEdit, FaTrash, FaTimes, FaSave, FaCertificate, FaUpload, FaFilePdf, FaImage, FaGripLines } from 'react-icons/fa';
-import { certificationsAPI, storageAPI } from '../utils/api';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
+import { Reorder } from 'framer-motion';
+import { FaArrowDown, FaArrowUp, FaCertificate, FaFilePdf, FaGripVertical, FaPen, FaPlus, FaTrash } from 'react-icons/fa';
+import { certificationsAPI } from '../utils/api';
+import { Button, EmptyState, Field, FileButton, FormModal, ListState, PageHeader, TextField, friendlyError, useAdminUI, useList } from './ui';
+import { deleteUploaded, uploadFile } from './helpers';
+
+const EMPTY = { name: '', issuer: '', color: 'neon-blue', file_url: '' };
+const COLORS = { 'neon-green': ['Green', '#00ff41'], 'neon-blue': ['Blue', '#00d4ff'], 'neon-purple': ['Purple', '#bd00ff'], 'neon-red': ['Red', '#ff0040'] };
+const isPdf = (url) => url?.toLowerCase().endsWith('.pdf');
 
 export default function ManageCertifications() {
-    const [certifications, setCertifications] = useState([]);
-    const [showModal, setShowModal] = useState(false);
+    const { toast, confirm } = useAdminUI();
+    const { state } = useLocation();
+    const list = useList(certificationsAPI.getAll);
     const [editing, setEditing] = useState(null);
-    const [form, setForm] = useState({ name: '', issuer: '', color: 'neon-blue', file_url: '' });
-
-    // File Upload State
+    const [form, setForm] = useState(EMPTY);
+    const [busy, setBusy] = useState(false);
     const [uploading, setUploading] = useState(false);
-    const [uploadError, setUploadError] = useState('');
-    const fileInputRef = useRef(null);
+    const latest = useRef([]);
+    latest.current = list.items;
 
-    // Reorder State
-    const [isReordering, setIsReordering] = useState(false);
-
-    const load = () => certificationsAPI.getAll().then((res) => setCertifications(res.data)).catch(() => { });
-
-    useEffect(() => { load(); }, []);
-
-    const openNew = () => {
-        setEditing(null);
-        // Ensure new certs go to the bottom of the list
-        const nextOrderIndex = certifications.length > 0 ? Math.max(...certifications.map(c => c.order_index || 0)) + 1 : 0;
-        setForm({ name: '', issuer: '', color: 'neon-blue', file_url: '', order_index: nextOrderIndex });
-        setUploadError('');
-        setShowModal(true);
+    const open = (c) => {
+        const initial = c ? { name: c.name, issuer: c.issuer, color: c.color, file_url: c.file_url || '' } : EMPTY;
+        setForm(initial);
+        setEditing({ id: c?.id, initial });
     };
+    useEffect(() => { if (state?.openNew) open(null); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const openEdit = (c) => {
-        setEditing(c);
-        setForm({ name: c.name, issuer: c.issuer, color: c.color, file_url: c.file_url || '' });
-        setUploadError('');
-        setShowModal(true);
-    };
-
-    const handleFileUpload = async (e) => {
-        const file = e.target.files[0];
-        if (!file) return;
-
-        // Validate file type and size (max 2MB)
-        if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
-            setUploadError('Please select a valid image or PDF file.');
-            return;
-        }
-        if (file.size > 2 * 1024 * 1024) {
-            setUploadError('File size must be less than 2MB.');
-            return;
-        }
-
+    const upload = async (file) => {
         setUploading(true);
-        setUploadError('');
-
         try {
-            const ext = file.name.split('.').pop();
-            const fileName = `cert-${Date.now()}-${Math.random().toString(36).substring(7)}.${ext}`;
-            const path = `certifications/${fileName}`;
-
-            await storageAPI.uploadFile('uploads', path, file);
-            const { data: publicUrl } = storageAPI.getPublicUrl('uploads', path);
-
-            // Cleanup old file if editing
-            if (form.file_url && form.file_url.includes('supabase.co')) {
-                try {
-                    const oldUrl = new URL(form.file_url);
-                    const oldPathParts = oldUrl.pathname.split('/public/uploads/');
-                    if (oldPathParts.length > 1) {
-                        const oldStoragePath = oldPathParts[1];
-                        await storageAPI.deleteFile('uploads', oldStoragePath);
-                    }
-                } catch (err) {
-                    console.error('Failed to delete old file, continuing...', err);
-                }
-            }
-
-            setForm({ ...form, file_url: publicUrl });
-        } catch (error) {
-            console.error('Upload Error:', error);
-            setUploadError('Failed to upload file. Please try again.');
-        } finally {
-            setUploading(false);
-            if (fileInputRef.current) fileInputRef.current.value = '';
-        }
+            const { url } = await uploadFile('certifications', file);
+            setForm((f) => ({ ...f, file_url: url }));
+        } catch (err) { toast(friendlyError(err), 'error'); } finally { setUploading(false); }
     };
 
-    const handleReorder = async (newOrder) => {
-        setCertifications(newOrder); // Optimistic UI update
-        setIsReordering(true);
+    const save = async () => {
+        if (!form.name.trim() || !form.issuer.trim()) return toast('Please fill in the name and who issued it.', 'error');
+        setBusy(true);
         try {
-            const ids = newOrder.map(c => c.id);
-            await certificationsAPI.updateOrder(ids);
-        } catch (err) {
-            console.error('Failed to save arrangement', err);
-            // Reload original order if failed
-            load();
-        } finally {
-            setIsReordering(false);
-        }
+            if (editing.id) await certificationsAPI.update(editing.id, form);
+            else await certificationsAPI.create({ ...form, order_index: Math.max(-1, ...list.items.map((c) => c.order_index || 0)) + 1 });
+            // Only remove the old file once the new details are safely stored
+            if (editing.initial.file_url && editing.initial.file_url !== form.file_url) await deleteUploaded(editing.initial.file_url);
+            toast('Saved. Your site is updated.');
+            setEditing(null);
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); } finally { setBusy(false); }
     };
 
-    const handleSubmit = async (e) => {
-        e.preventDefault();
+    const remove = async (c) => {
+        if (!await confirm({ title: 'Delete this certification?', message: `"${c.name}" and its file will be deleted for good.` })) return;
         try {
-            if (editing) {
-                await certificationsAPI.update(editing.id, form);
-            } else {
-                await certificationsAPI.create(form);
-            }
-            setShowModal(false);
-            load();
-        } catch (err) {
-            alert(err.message || 'Error saving certification');
-        }
-    };
-
-    const handleDelete = async (c) => {
-        if (!confirm('Delete this certification?')) return;
-
-        try {
-            // Cleanup attached file if it exists
-            if (c.file_url && c.file_url.includes('supabase.co')) {
-                const url = new URL(c.file_url);
-                const pathParts = url.pathname.split('/public/uploads/');
-                if (pathParts.length > 1) {
-                    await storageAPI.deleteFile('uploads', pathParts[1]).catch(() => { });
-                }
-            }
             await certificationsAPI.delete(c.id);
-            load();
-        } catch (error) {
-            alert('Failed to delete certification');
-        }
+            await deleteUploaded(c.file_url);
+            toast('Certification deleted.');
+            list.reload();
+        } catch (err) { toast(friendlyError(err), 'error'); }
     };
 
-    const colorOptions = ['neon-green', 'neon-blue', 'neon-purple', 'neon-red'];
+    const saveOrder = async (items) => {
+        try { await certificationsAPI.updateOrder(items.map((c) => c.id)); toast('Order saved.'); } catch (err) { toast(friendlyError(err), 'error'); list.reload(); }
+    };
+    const move = (index, by) => {
+        const next = [...list.items];
+        next.splice(index + by, 0, next.splice(index, 1)[0]);
+        list.setItems(next);
+        saveOrder(next);
+    };
+
+    const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
 
     return (
         <div>
-            <div className="flex items-center justify-between mb-6">
-                <h1 className="text-2xl font-bold text-white">Certifications</h1>
-                <button onClick={openNew} className="cyber-btn-solid text-sm flex items-center gap-2">
-                    <FaPlus /> Add Certification
-                </button>
-            </div>
-
-            <div className="space-y-3 relative">
-                {isReordering && (
-                    <div className="absolute -top-6 right-0 text-xs font-mono text-neon-blue animate-pulse">
-                        Saving arrangement...
-                    </div>
-                )}
-
-                <Reorder.Group axis="y" values={certifications} onReorder={handleReorder} className="space-y-3">
-                    {certifications.map((c) => (
-                        <Reorder.Item key={c.id} value={c} className="cyber-card flex items-center justify-between cursor-grab active:cursor-grabbing">
-                            <div className="flex items-center gap-4">
-                                <div className="text-cyber-border hover:text-white transition-colors cursor-grab active:cursor-grabbing shrink-0 pr-2">
-                                    <FaGripLines className="text-xl" />
-                                </div>
-                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 bg-${c.color}/10 text-${c.color}`}>
-                                    <FaCertificate className="text-lg" />
-                                </div>
-                                <div>
-                                    <h3 className="text-white font-semibold">{c.name}</h3>
-                                    <p className="text-gray-500 text-sm font-mono">{c.issuer}</p>
-                                </div>
+            <PageHeader title="Certifications" description="Shown on your site in this order. Drag a row, or use the arrows, to change it.">
+                <Button onClick={() => open(null)}><FaPlus /> Add certification</Button>
+            </PageHeader>
+            <ListState {...list}>
+                <Reorder.Group axis="y" values={list.items} onReorder={list.setItems} className="space-y-2">
+                    {list.items.map((c, i) => (
+                        <Reorder.Item key={c.id} value={c} onDragEnd={() => saveOrder(latest.current)} className="flex items-center gap-3 bg-[#11161d] border border-[#28303b] rounded-xl p-3 cursor-grab active:cursor-grabbing">
+                            <FaGripVertical className="text-gray-400 shrink-0 hidden sm:block" />
+                            <div className="w-12 h-12 rounded-lg bg-[#1d2530] flex items-center justify-center overflow-hidden shrink-0">
+                                {c.file_url && !isPdf(c.file_url)
+                                    ? <img src={c.file_url} alt="" draggable={false} className="w-full h-full object-cover" />
+                                    : c.file_url ? <FaFilePdf className="text-red-400" /> : <FaCertificate style={{ color: COLORS[c.color]?.[1] }} />}
                             </div>
-                            <div className="flex gap-2 shrink-0 ml-4 pointer-events-auto">
-                                <button onClick={() => openEdit(c)} className="p-2 rounded-lg bg-neon-blue/10 text-neon-blue hover:bg-neon-blue/20 transition-all">
-                                    <FaEdit />
-                                </button>
-                                <button onClick={() => handleDelete(c)} className="p-2 rounded-lg bg-neon-red/10 text-neon-red hover:bg-neon-red/20 transition-all">
-                                    <FaTrash />
-                                </button>
+                            <div className="min-w-0 flex-1">
+                                <h3 className="text-white font-semibold text-sm sm:text-base break-words">{c.name}</h3>
+                                <p className="text-gray-400 text-sm truncate">{c.issuer}{!c.file_url && ' · no file attached'}</p>
+                            </div>
+                            <div className="flex items-center shrink-0">
+                                <Button variant="ghost" className="!px-2" aria-label={`Move ${c.name} up`} disabled={i === 0} onClick={() => move(i, -1)}><FaArrowUp /></Button>
+                                <Button variant="ghost" className="!px-2" aria-label={`Move ${c.name} down`} disabled={i === list.items.length - 1} onClick={() => move(i, 1)}><FaArrowDown /></Button>
+                                <Button variant="secondary" className="mx-1" aria-label={`Edit ${c.name}`} onClick={() => open(c)}><FaPen /> <span className="hidden sm:inline">Edit</span></Button>
+                                <Button variant="dangerGhost" className="!px-2" aria-label={`Delete ${c.name}`} onClick={() => remove(c)}><FaTrash /></Button>
                             </div>
                         </Reorder.Item>
                     ))}
                 </Reorder.Group>
+                {list.items.length === 0 && <EmptyState title="No certifications yet" message="Add the certificates you have earned."><Button onClick={() => open(null)}><FaPlus /> Add certification</Button></EmptyState>}
+            </ListState>
 
-                {certifications.length === 0 && (
-                    <p className="text-gray-500 text-center py-8 font-mono text-sm">No certifications yet. Add your first one.</p>
-                )}
-            </div>
-
-            <AnimatePresence>
-                {showModal && (
-                    <motion.div
-                        initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-                        className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
-                    >
-                        <motion.div
-                            initial={{ scale: 0.9, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.9, opacity: 0 }}
-                            className="glass rounded-xl p-6 w-full max-w-md"
-                        >
-                            <div className="flex items-center justify-between mb-4">
-                                <h2 className="text-lg font-bold text-white">{editing ? 'Edit Certification' : 'New Certification'}</h2>
-                                <button onClick={() => setShowModal(false)} className="text-gray-400 hover:text-white"><FaTimes /></button>
-                            </div>
-                            <form onSubmit={handleSubmit} className="space-y-4">
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Certification Name</label>
-                                    <input type="text" required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-                                        className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm" />
-                                </div>
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Issuer (e.g., Cisco, CompTIA)</label>
-                                    <input type="text" required value={form.issuer} onChange={(e) => setForm({ ...form, issuer: e.target.value })}
-                                        className="w-full bg-cyber-gray border border-cyber-border rounded-lg px-4 py-2 text-white focus:border-neon-green focus:outline-none text-sm" />
-                                </div>
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-2 font-mono">Theme Color</label>
-                                    <div className="flex gap-3 flex-wrap">
-                                        {[
-                                            { key: 'neon-green', hex: '#00ff41', label: 'Green' },
-                                            { key: 'neon-blue', hex: '#00b4d8', label: 'Blue' },
-                                            { key: 'neon-purple', hex: '#a855f7', label: 'Purple' },
-                                            { key: 'neon-red', hex: '#ff2d55', label: 'Red' },
-                                        ].map(({ key, hex, label }) => (
-                                            <button
-                                                key={key} type="button"
-                                                onClick={() => setForm({ ...form, color: key })}
-                                                title={label}
-                                                style={{
-                                                    width: '36px',
-                                                    height: '36px',
-                                                    borderRadius: '50%',
-                                                    backgroundColor: hex,
-                                                    border: form.color === key ? '3px solid white' : '3px solid transparent',
-                                                    outline: form.color === key ? `2px solid ${hex}` : 'none',
-                                                    transform: form.color === key ? 'scale(1.15)' : 'scale(1)',
-                                                    transition: 'all 0.2s',
-                                                    cursor: 'pointer',
-                                                    boxShadow: form.color === key ? `0 0 10px ${hex}` : 'none',
-                                                }}
-                                            />
-                                        ))}
-                                    </div>
-                                    <p className="text-gray-500 font-mono text-xs mt-2">Selected: <span style={{ color: { 'neon-green': '#00ff41', 'neon-blue': '#00b4d8', 'neon-purple': '#a855f7', 'neon-red': '#ff2d55' }[form.color] }}>{form.color}</span></p>
-                                </div>
-
-                                <div>
-                                    <label className="block text-gray-400 text-sm mb-1 font-mono">Attachment (Image or PDF, max 2MB)</label>
-
-                                    {/* Preview Box */}
-                                    <div className="relative group rounded-lg overflow-hidden border border-cyber-border bg-cyber-gray h-24 flex flex-col items-center justify-center mb-2">
-                                        {uploading ? (
-                                            <div className="text-neon-blue font-mono text-sm animate-pulse">Uploading...</div>
-                                        ) : form.file_url ? (
-                                            form.file_url.toLowerCase().endsWith('.pdf') || form.file_url.includes('/pdf') ? (
-                                                <div className="text-neon-red flex flex-col items-center gap-2">
-                                                    <FaFilePdf className="text-3xl" />
-                                                    <span className="text-xs font-mono break-all px-2 text-center text-white">{form.file_url.split('/').pop()}</span>
-                                                </div>
-                                            ) : (
-                                                <img src={form.file_url} alt="Preview" className="w-full h-full object-contain transition-transform group-hover:scale-105 p-1" />
-                                            )
-                                        ) : (
-                                            <div className="text-gray-500 flex flex-col items-center gap-2">
-                                                <FaImage className="text-3xl opacity-50" />
-                                                <span className="text-xs font-mono">No File Selected</span>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="flex items-center gap-4">
-                                        <input
-                                            type="file"
-                                            ref={fileInputRef}
-                                            className="hidden"
-                                            accept="image/*,application/pdf"
-                                            onChange={handleFileUpload}
-                                        />
-                                        <button
-                                            type="button"
-                                            onClick={() => fileInputRef.current?.click()}
-                                            disabled={uploading}
-                                            className="px-3 py-1.5 rounded bg-cyber-gray border border-cyber-border text-xs text-gray-300 hover:text-white hover:border-neon-blue transition-all flex items-center gap-2 disabled:opacity-50"
-                                        >
-                                            {uploading ? <span className="animate-pulse">Uploading...</span> : <><FaUpload /> {form.file_url ? 'Change File' : 'Upload File'}</>}
-                                        </button>
-
-                                        {form.file_url && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setForm({ ...form, file_url: '' })}
-                                                className="px-3 py-1.5 rounded border border-cyber-border text-xs text-neon-red hover:bg-neon-red/10 transition-all font-mono"
-                                            >
-                                                Remove
-                                            </button>
-                                        )}
-                                    </div>
-                                    {uploadError && <p className="text-neon-red text-xs mt-1 font-mono">{uploadError}</p>}
-                                </div>
-                                <button type="submit" className="w-full cyber-btn-solid flex items-center justify-center gap-2 mt-6">
-                                    <FaSave /> {editing ? 'Update' : 'Create'}
+            {editing && (
+                <FormModal title={editing.id ? 'Edit certification' : 'Add certification'} form={form} initial={editing.initial} onClose={() => setEditing(null)} onSubmit={save}
+                    footer={<Button type="submit" busy={busy} disabled={uploading}>Save</Button>}>
+                    <div className="grid sm:grid-cols-2 gap-4">
+                        <TextField label="Name" value={form.name} onChange={set('name')} placeholder="Security+" />
+                        <TextField label="Issued by" value={form.issuer} onChange={set('issuer')} placeholder="CompTIA" />
+                    </div>
+                    <Field label="Certificate file" optional hint="An image or PDF, up to 2 MB. Visitors can open it.">
+                        <div className="flex flex-wrap items-center gap-3">
+                            {form.file_url && (isPdf(form.file_url)
+                                ? <a href={form.file_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 text-sm text-gray-200 underline"><FaFilePdf className="text-red-400" /> View PDF</a>
+                                : <img src={form.file_url} alt="Certificate preview" className="h-24 rounded-lg border border-[#364150]" />)}
+                            <FileButton accept="image/*,application/pdf" maxMB={2} busy={uploading} onFile={upload}>{form.file_url ? 'Replace file' : 'Upload file'}</FileButton>
+                            {form.file_url && <Button variant="dangerGhost" onClick={() => set('file_url')('')}>Remove file</Button>}
+                        </div>
+                    </Field>
+                    <Field label="Icon colour" hint="Used when there is no image.">
+                        <div className="flex gap-2">
+                            {Object.entries(COLORS).map(([key, [name, hex]]) => (
+                                <button key={key} type="button" aria-pressed={form.color === key} onClick={() => set('color')(key)}
+                                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-sm ${form.color === key ? 'border-white text-white' : 'border-[#364150] text-gray-400'}`}>
+                                    <span className="w-3 h-3 rounded-full" style={{ backgroundColor: hex }} /> {name}
                                 </button>
-                            </form>
-                        </motion.div>
-                    </motion.div>
-                )}
-            </AnimatePresence>
+                            ))}
+                        </div>
+                    </Field>
+                </FormModal>
+            )}
         </div>
     );
 }

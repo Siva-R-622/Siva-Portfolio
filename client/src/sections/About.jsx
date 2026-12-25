@@ -37,7 +37,7 @@ const itemVariants = {
 };
 
 export default function About() {
-    const [about, setAbout] = useState(defaultAbout);
+    const [about, setAbout] = useState(() => settingsAPI.peek('about_content') || defaultAbout);
 
     useEffect(() => {
         settingsAPI.get('about_content')

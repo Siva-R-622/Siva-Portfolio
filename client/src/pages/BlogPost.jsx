@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { Helmet } from 'react-helmet-async';
 import { FaArrowLeft, FaCalendar, FaTag } from 'react-icons/fa';
 import MarkdownRenderer from '../components/MarkdownRenderer';
 import { blogsAPI } from '../utils/api';
@@ -16,7 +17,6 @@ export default function BlogPost() {
             .then((res) => {
                 setPost(res.data);
                 setLoading(false);
-                document.title = `${res.data.title} | Siva R`;
             })
             .catch(() => {
                 setError(true);
@@ -57,6 +57,10 @@ export default function BlogPost() {
             animate={{ opacity: 1 }}
             className="pt-24 pb-16 px-4"
         >
+            <Helmet>
+                <title>{`${post.title} | Siva R`}</title>
+                {post.excerpt && <meta name="description" content={post.excerpt} />}
+            </Helmet>
             <div className="max-w-3xl mx-auto">
                 <Link
                     to="/#blog"
