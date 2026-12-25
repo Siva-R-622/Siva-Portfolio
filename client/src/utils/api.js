@@ -1,15 +1,8 @@
 import { supabase } from './supabase';
-import { getToken } from './auth';
 
-const withAuth = () => {
-    const token = getToken();
-    if (token) {
-        supabase.realtime.setAuth(token);
-        // Ensure REST requests use the token
-        supabase.auth.setSession({ access_token: token, refresh_token: '' });
-    }
-    return supabase;
-};
+// The Supabase client stores and refreshes the admin session itself,
+// so admin calls use the same client as public ones.
+const withAuth = () => supabase;
 
 const handleResponse = async (promise) => {
     const { data, error } = await promise;
@@ -157,7 +150,7 @@ export const blogsAPI = {
     },
     getBySlug: async (slug) => {
         const res = await handleResponse(supabase.from('blogs').select('*').eq('slug', slug).single());
-        return { data: { ...res.data, coverImage: res.data.cover_image } };
+        return { data: { ...res.data, coverImage: res.data.cover_image, createdAt: res.data.created_at } };
     },
     create: (data) => {
         const payload = {

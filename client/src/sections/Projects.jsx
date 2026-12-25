@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaGithub, FaExternalLinkAlt, FaStar, FaCodeBranch } from 'react-icons/fa';
 import { projectsAPI, githubAPI } from '../utils/api';
+import MarkdownRenderer from '../components/MarkdownRenderer';
 
 const featuredFallback = {
     title: 'Offline Signature Verification System',
@@ -146,9 +147,9 @@ export default function Projects() {
                                             )}
                                         </div>
                                     </div>
-                                    <p className="text-gray-400 text-sm mb-4 leading-relaxed">
-                                        {project.description}
-                                    </p>
+                                    <div className="text-gray-400 text-sm mb-4 leading-relaxed">
+                                        <MarkdownRenderer content={project.description} />
+                                    </div>
                                     <div className="flex flex-wrap gap-2">
                                         {project.techStack?.map((tech) => (
                                             <span key={tech} className="text-xs font-mono px-2 py-1 rounded bg-neon-green/10 text-neon-green">

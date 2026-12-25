@@ -19,13 +19,12 @@ A premium frontend-only cybersecurity portfolio web application with a dark hack
 ### 1. Clone & Install
 
 ```bash
-cd client
 npm install
 ```
 
 ### 2. Environment Variables
 
-Create `.env` in the `client` folder:
+Copy `.env.example` to `.env` in the project root and fill in your values. Never commit `.env`.
 
 ```env
 VITE_SUPABASE_URL=your_supabase_project_url
@@ -37,18 +36,21 @@ VITE_GITHUB_USERNAME=your_github_username
 
 1. Go to your Supabase Dashboard -> **SQL Editor**.
 2. Copy and run the contents of `supabase.sql` located in the root directory.
-3. This will create all `projects`, `blogs`, `skills`, and `contact_messages` tables, as well as the RLS policies and seed data.
+3. This creates all tables, access policies, the `uploads` storage bucket and seed data.
+
+Already have a database from an older version? Run `supabase-migration.sql` instead, after putting your admin email in it.
 
 ### 4. Admin Auth Setup
 
 1. Go to Supabase -> **Authentication** -> **Users**.
 2. Add a new user with your email and a secure password. 
-3. You will use these credentials to log into the Admin Dashboard (`/admin/login`).
+3. Add that user to the `admins` table with the query at the end of `supabase.sql`. (`supabase-migration.sql` does this for you.)
+4. Under the sign-up settings in **Authentication**, turn off new user sign-ups.
+5. You will use these credentials to log into the Admin Dashboard (`/admin/login`).
 
 ### 5. Run Development
 
 ```bash
-cd client
 npm run dev
 ```
 
@@ -58,8 +60,8 @@ Visit **http://localhost:5173**
 
 1. Link your GitHub repository to Vercel.
 2. Set the **Framework Preset** to `Vite`.
-3. Set the **Root Directory** to `client`.
-4. Add your `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the Vercel Environment Variables.
+3. Leave the **Root Directory** as the repository root.
+4. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_GITHUB_USERNAME` to the Vercel Environment Variables.
 5. Deploy!
 
 ## 📂 Project Structure
@@ -73,8 +75,10 @@ Siva-portfolio/
 │   │   ├── pages/         # Home, BlogPost, Admin
 │   │   ├── admin/         # Admin CRUD pages
 │   │   └── utils/         # Supabase client, API abstractions
-│   └── ...config files
-├── supabase.sql           # Database schema & setup script
+├── api/                   # Vercel functions (Supabase proxy, header analyzer)
+├── supabase.sql           # Setup script for a new database
+├── supabase-migration.sql # Update script for an existing database
+├── vercel.json            # Rewrites and security headers
 └── README.md
 ```
 
