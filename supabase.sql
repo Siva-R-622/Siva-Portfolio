@@ -211,7 +211,7 @@ INSERT INTO skills (name, category, icon) VALUES
 ('Network Security', 'Security', 'SiSecurity');
 
 INSERT INTO projects (title, description, tech_stack, github_link, featured) VALUES
-('Signature Verification using Siamese Networks', 'A deep learning project implementing a Siamese Neural Network to verify the authenticity of signatures. Built to prevent forgery in financial and legal documents.', ARRAY['Python', 'TensorFlow', 'Keras', 'OpenCV', 'Jupyter'], 'https://github.com/Siva-R-Git33/Signature-Verification', true);
+('Signature Verification using Siamese Networks', 'A deep learning project implementing a Siamese Neural Network to verify the authenticity of signatures. Built to prevent forgery in financial and legal documents.', ARRAY['Python', 'TensorFlow', 'Keras', 'OpenCV', 'Jupyter'], 'https://github.com/Siva-R-622/Offline-Signature-Verification', true);
 
 INSERT INTO blogs (title, slug, content, tags, excerpt) VALUES
 ('Getting Started with TryHackMe', 'getting-started-thm', 'TryHackMe is a great platform for beginners. In this post, I will walk you through setting up your VPN connection and solving your first room...', ARRAY['CTF', 'Writeup'], 'A quick guide to starting your cybersecurity journey with TryHackMe.');
