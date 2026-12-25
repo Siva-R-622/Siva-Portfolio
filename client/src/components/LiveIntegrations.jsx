@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FaGithub, FaShieldAlt } from 'react-icons/fa';
-import { settingsAPI } from '../utils/api';
+import { getGithubUsername, settingsAPI } from '../utils/api';
 
 export default function LiveIntegrations() {
     const [show, setShow] = useState(false);
-    const [githubUsername, setGithubUsername] = useState('Siva-R-Git33');
+    const [githubUsername, setGithubUsername] = useState('');
     const [thmUsername, setThmUsername] = useState('rsshiva403');
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        getGithubUsername().then(setGithubUsername);
         // Fetch feature flag
         settingsAPI.get('feature_flags')
             .then(res => {
@@ -22,7 +23,7 @@ export default function LiveIntegrations() {
             .finally(() => setLoading(false));
     }, []);
 
-    if (loading || !show) return null;
+    if (loading || !show || !githubUsername) return null;
 
     return (
         <motion.div

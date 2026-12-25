@@ -29,7 +29,6 @@ Copy `.env.example` to `.env` in the project root and fill in your values. Never
 ```env
 VITE_SUPABASE_URL=your_supabase_project_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
-VITE_GITHUB_USERNAME=your_github_username
 ```
 
 ### 3. Setup Database (Supabase)
@@ -61,7 +60,7 @@ Visit **http://localhost:5173**, or **http://admin.localhost:5173** for the admi
 1. Link your GitHub repository to Vercel.
 2. Set the **Framework Preset** to `Vite`.
 3. Leave the **Root Directory** as the repository root.
-4. Add `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` and `VITE_GITHUB_USERNAME` to the Vercel Environment Variables.
+4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` to the Vercel Environment Variables.
 5. Under **Settings → Domains**, add both `www.sivaramachandran.com` and `admin.sivaramachandran.com` to this project. The app shows the admin panel on any hostname that starts with `admin.`.
 6. Deploy!
 

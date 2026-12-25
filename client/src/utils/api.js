@@ -1,5 +1,6 @@
 import { supabase } from './supabase';
 import { SITE_URL, isAdminHost } from './site';
+import { DEFAULT_SOCIALS } from './defaults';
 
 // The Supabase client stores and refreshes the admin session itself,
 // so admin calls use the same client as public ones.
@@ -253,9 +254,16 @@ export const contactAPI = {
     delete: (id) => handleWrite(withAuth().from('contact_messages').delete().eq('id', id).select('id')),
 };
 
+// The account in the GitHub link saved in the admin panel
+export const getGithubUsername = async () => {
+    const saved = await settingsAPI.get('social_links').catch(() => null);
+    const link = saved?.data?.github || DEFAULT_SOCIALS.github;
+    return link.match(/github\.com\/([A-Za-z0-9-]+)/i)?.[1] || DEFAULT_SOCIALS.github.split('/').pop();
+};
+
 export const githubAPI = {
     getRepos: async () => {
-        const username = import.meta.env.VITE_GITHUB_USERNAME || 'Siva-R-Git33';
+        const username = await getGithubUsername();
         const response = await fetch(`https://api.github.com/users/${username}/repos?sort=updated&per_page=20&type=owner`);
         if (!response.ok) throw new Error('Failed to fetch GitHub repos');
         const data = await response.json();
